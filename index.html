@@ -4396,9 +4396,3 @@
 ### How to Verify
 1. Save the code above as `hydrowars latest.html` and open it in a browser.
 2. Start a match on **Large** or **Huge** map size with 224–320 blobs and watch FPS/frame time in browser DevTools (`F12`) during heavy clumping and combat—the spatial grid prevents full-array particle scans on every tick.
-
-<ElicitationsGroup message="Need another pass on performance? Choose what to target next:">
-  <Elicitation label="Optimize 4P split-screen" query="4P split-screen still feels slow on my device. Can you optimize drawPlayOrEdit for 4P?"/>
-  <Elicitation label="Cache realistic/thermal gradients" query="Can you pre-cache radial gradients in realistic and thermal modes so rendering is even faster?"/>
-  <Elicitation label="Use in Pillowfort" query="How can I describe these mechanics and performance goals in Pillowfort since it doesn't import HTML or JS files?"/>
-</ElicitationsGroup>
