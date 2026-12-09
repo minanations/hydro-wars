@@ -1,0 +1,4404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Liquid Wars — Fullscreen HTML5 Port</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #090d16;
+      color: #e6edf7;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      user-select: none;
+    }
+    .frame-wrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background: #0d1526;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      image-rendering: auto;
+      cursor: crosshair;
+    }
+    canvas.atari-active {
+      image-rendering: pixelated;
+    }
+    .hud-note {
+      position: fixed;
+      left: 10px;
+      bottom: 8px;
+      z-index: 10;
+      font-size: 11px;
+      color: rgba(200, 214, 238, 0.72);
+      background: rgba(9, 13, 22, 0.65);
+      padding: 4px 8px;
+      border-radius: 4px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="frame-wrap">
+    <canvas id="game"></canvas>
+  </div>
+  <div class="hud-note">
+    Tilt L/R flow · Z / Pad B jump · X / Pad A clump · Shift / Bumpers divide · 1P/2P/4P &amp; Rebind in Settings
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    const fluidScratch = document.createElement("canvas");
+    fluidScratch.width = 240;
+    fluidScratch.height = 136;
+    const fctx = fluidScratch.getContext("2d");
+
+    const patternScratch = document.createElement("canvas");
+    patternScratch.width = 240;
+    patternScratch.height = 136;
+    const pctx = patternScratch.getContext("2d");
+
+    const PAL = {
+      0: "#0d111a",
+      1: "#142442",
+      2: "#e54b4b",
+      4: "#f7d046",
+      5: "#38c172",
+      8: "#5c4033",
+      10: "#4cc9f0",
+      11: "#90e0ef",
+      12: "#ffffff",
+      15: "#7b8794"
+    };
+
+    const ATARI_PAL = {
+      0: "#080604",
+      1: "#1c2878",
+      2: "#b8292f",
+      4: "#e0b838",
+      5: "#389c44",
+      8: "#8c5828",
+      10: "#4888e0",
+      11: "#88b8f8",
+      12: "#f8f4dc",
+      15: "#8c8474"
+    };
+
+    const ATARI_TEAM_COLS = {
+      1: "#4888e0",
+      2: "#d83830",
+      3: "#44a848",
+      4: "#e8c438",
+      5: "#d87828",
+      6: "#d868a8",
+      7: "#58b8c8",
+      8: "#98c838"
+    };
+
+    const ATARI_WATER_COLS = {
+      1: "#98c8ff",
+      2: "#ff9888",
+      3: "#88e898",
+      4: "#fff088",
+      5: "#ffc878",
+      6: "#ffb8dc",
+      7: "#a8e8f8",
+      8: "#d8f488"
+    };
+
+    const CARTOONY_PAL = {
+      0: "#1b2838",
+      1: "#9fd8e8",
+      2: "#ff5c5c",
+      4: "#ffd447",
+      5: "#49c679",
+      8: "#8e998b",
+      10: "#1ca3ec",
+      11: "#8ce8ff",
+      12: "#ffffff",
+      15: "#68766e"
+    };
+
+    const CARTOONY_TEAM_COLS = {
+      1: "#1ca3ec",
+      2: "#ff5c5c",
+      3: "#49c679",
+      4: "#ffd447",
+      5: "#ff9248",
+      6: "#ff7eb6",
+      7: "#2ec4b6",
+      8: "#aacc00"
+    };
+
+    const N64_PAL = {
+      0: "#0c0f1d",
+      1: "#182c5c",
+      2: "#d63636",
+      4: "#f2c230",
+      5: "#28a858",
+      8: "#6e472b",
+      10: "#2b95e8",
+      11: "#7cd4ff",
+      12: "#f8f9ff",
+      15: "#68748c"
+    };
+
+    const N64_TEAM_COLS = {
+      1: "#2b95e8",
+      2: "#e03c3c",
+      3: "#2cb85c",
+      4: "#f5c72e",
+      5: "#eb7d28",
+      6: "#e8649c",
+      7: "#2ec2cf",
+      8: "#96cf34"
+    };
+
+    const REALISTIC_PAL = {
+      0: "#070b12",
+      1: "#0c1b2e",
+      2: "#ef4444",
+      4: "#facc15",
+      5: "#22c55e",
+      8: "#4a3728",
+      10: "#38bdf8",
+      11: "#bae6fd",
+      12: "#ffffff",
+      15: "#94a3b8"
+    };
+
+    const REALISTIC_TEAM_COLS = {
+      1: "#0ea5e9",
+      2: "#ef4444",
+      3: "#10b981",
+      4: "#eab308",
+      5: "#f97316",
+      6: "#ec4899",
+      7: "#06b6d4",
+      8: "#84cc16"
+    };
+
+    const BLUEPRINT_PAL = {
+      0: "#07192d",
+      1: "#0a2540",
+      2: "#ff9f43",
+      4: "#ffeaa7",
+      5: "#55efc4",
+      8: "#1e5f8a",
+      10: "#74b9ff",
+      11: "#dff9fb",
+      12: "#ffffff",
+      15: "#4b89b8"
+    };
+
+    const THERMAL_PAL = {
+      0: "#090418",
+      1: "#17093b",
+      2: "#ff3838",
+      4: "#fff200",
+      5: "#3ae374",
+      8: "#3b1764",
+      10: "#ff9f1a",
+      11: "#fff8b8",
+      12: "#ffffff",
+      15: "#7d5fff"
+    };
+
+    const THERMAL_TEAM_COLS = {
+      1: "#ff9f1a",
+      2: "#ff3838",
+      3: "#fffa65",
+      4: "#ff4d4d",
+      5: "#ffaf40",
+      6: "#ff6b81",
+      7: "#7efc00",
+      8: "#ffd32a"
+    };
+
+    const THEME_AUDIO = {
+      modern:    { wave: "square",   menuWave: "triangle", titleNotes: [261.63, 329.63, 392.00, 523.25], stepHz: 0,  waterBase: 340, lpHz: 720,  gainMul: 1.0 },
+      atari:     { wave: "sawtooth", menuWave: "sawtooth", titleNotes: [146.83, 220.00, 196.00, 293.66], stepHz: 24, waterBase: 220, lpHz: 520,  gainMul: 1.15 },
+      n64:       { wave: "triangle", menuWave: "sine",     titleNotes: [293.66, 369.99, 440.00, 587.33], stepHz: 0,  waterBase: 390, lpHz: 840,  gainMul: 1.05 },
+      cartoony:  { wave: "sine",     menuWave: "triangle", titleNotes: [392.00, 493.88, 587.33, 659.25], stepHz: 0,  waterBase: 460, lpHz: 980,  gainMul: 1.05 },
+      realistic: { wave: "sine",     menuWave: "sine",     titleNotes: [196.00, 246.94, 293.66, 392.00], stepHz: 0,  waterBase: 270, lpHz: 580,  gainMul: 0.95 },
+      blueprint: { wave: "triangle", menuWave: "square",   titleNotes: [329.63, 440.00, 493.88, 659.25], stepHz: 18, waterBase: 520, lpHz: 1100, gainMul: 0.92 },
+      thermal:   { wave: "sawtooth", menuWave: "triangle", titleNotes: [164.81, 220.00, 246.94, 329.63], stepHz: 0,  waterBase: 250, lpHz: 640,  gainMul: 1.08 }
+    };
+
+    const GRAPHICS_MODES = ["modern", "cartoony", "realistic", "n64", "blueprint", "thermal", "atari"];
+    const ATARI_GRID_W = 80;
+    const ATARI_GRID_H = 68;
+
+    const LOGICAL_W = 240;
+    const LOGICAL_H = 136;
+    const TILE = 8;
+
+    const MAP_SIZES = ["standard", "large", "huge"];
+    const MAP_SIZE_CFG = {
+      standard: { w: 320, h: 192, baseParts: 60 },
+      large:    { w: 480, h: 288, baseParts: 110 },
+      huge:     { w: 640, h: 384, baseParts: 160 }
+    };
+
+    const REBIND_ACTIONS = ["moveLeft", "moveRight", "jump", "clump", "divide"];
+    const REBIND_LABELS = {
+      moveLeft: "LEFT",
+      moveRight: "RIGHT",
+      jump: "JUMP (Z/B)",
+      clump: "CLUMP (X/A)",
+      divide: "DIVIDE (SHF/BMP)"
+    };
+
+    function makeDefaultPlayerBinding(pIdx) {
+      if (pIdx === 0) {
+        return {
+          moveLeft:  { keys: ["ArrowLeft"], buttons: [14] },
+          moveRight: { keys: ["ArrowRight"], buttons: [15] },
+          jump:      { keys: ["KeyZ"], buttons: [1] },
+          clump:     { keys: ["KeyX"], buttons: [0] },
+          divide:    { keys: ["ShiftLeft", "ShiftRight"], buttons: [4, 5] }
+        };
+      }
+      if (pIdx === 1) {
+        return {
+          moveLeft:  { keys: ["KeyA"], buttons: [14] },
+          moveRight: { keys: ["KeyD"], buttons: [15] },
+          jump:      { keys: ["KeyZ"], buttons: [1] },
+          clump:     { keys: ["KeyX"], buttons: [0] },
+          divide:    { keys: ["ShiftLeft", "ShiftRight"], buttons: [4, 5] }
+        };
+      }
+      if (pIdx === 2) {
+        return {
+          moveLeft:  { keys: ["KeyJ"], buttons: [14] },
+          moveRight: { keys: ["KeyL"], buttons: [15] },
+          jump:      { keys: ["KeyU"], buttons: [1] },
+          clump:     { keys: ["KeyI"], buttons: [0] },
+          divide:    { keys: ["KeyO"], buttons: [4, 5] }
+        };
+      }
+      return {
+        moveLeft:  { keys: ["Numpad4"], buttons: [14] },
+        moveRight: { keys: ["Numpad6"], buttons: [15] },
+        jump:      { keys: ["Numpad1"], buttons: [1] },
+        clump:     { keys: ["Numpad2"], buttons: [0] },
+        divide:    { keys: ["Numpad3"], buttons: [4, 5] }
+      };
+    }
+
+    let playerBindings = [0, 1, 2, 3].map(makeDefaultPlayerBinding);
+    let remapPlayerIdx = 0;
+    let remapRowSel = 1;
+    let listeningBinding = null;
+
+    function formatBindingShort(pIdx, action) {
+      const b = playerBindings[pIdx]?.[action];
+      if (!b) return "-";
+      const k = (b.keys && b.keys[0]) ? b.keys[0].replace("Key", "").replace("Arrow", "").replace("ShiftLeft", "SHF").replace("Numpad", "NP") : "";
+      const btn = (b.buttons && b.buttons.length) ? `B${b.buttons[0]}` : "";
+      return [k, btn].filter(Boolean).join("/");
+    }
+
+    let mapSize = "large";
+    let WORLD_W = MAP_SIZE_CFG[mapSize].w;
+    let WORLD_H = MAP_SIZE_CFG[mapSize].h;
+    let COLS = Math.floor(WORLD_W / TILE);
+    let ROWS = Math.floor(WORLD_H / TILE);
+
+    let cssW = window.innerWidth || 1280;
+    let cssH = window.innerHeight || 720;
+    let dpr = 1;
+    let viewScale = 4;
+
+    function isAtari() { return graphicsMode === "atari"; }
+    function isCartoony() { return graphicsMode === "cartoony"; }
+    function isN64() { return graphicsMode === "n64"; }
+    function isRealistic() { return graphicsMode === "realistic"; }
+    function isBlueprint() { return graphicsMode === "blueprint"; }
+    function isThermal() { return graphicsMode === "thermal"; }
+
+    function getThemeAudio() {
+      return THEME_AUDIO[graphicsMode] || THEME_AUDIO.modern;
+    }
+
+    function quantizeFreq(freq) {
+      const step = getThemeAudio().stepHz || 0;
+      if (step > 0) return Math.max(40, Math.round(freq / step) * step);
+      return freq;
+    }
+
+    function getActivePalette() {
+      if (isAtari()) return ATARI_PAL;
+      if (isCartoony()) return CARTOONY_PAL;
+      if (isN64()) return N64_PAL;
+      if (isRealistic()) return REALISTIC_PAL;
+      if (isBlueprint()) return BLUEPRINT_PAL;
+      if (isThermal()) return THERMAL_PAL;
+      return PAL;
+    }
+
+    function getActiveTeamCol(t) {
+      if (isAtari()) return ATARI_TEAM_COLS[t] || ATARI_PAL[10];
+      if (isCartoony()) return CARTOONY_TEAM_COLS[t] || CARTOONY_PAL[10];
+      if (isN64()) return N64_TEAM_COLS[t] || N64_PAL[10];
+      if (isRealistic()) return REALISTIC_TEAM_COLS[t] || REALISTIC_PAL[10];
+      if (isBlueprint()) return t === 1 ? "#74b9ff" : "#ff9f43";
+      if (isThermal()) return THERMAL_TEAM_COLS[t] || THERMAL_PAL[10];
+      return TEAM_COLS[t] || PAL[10];
+    }
+
+    function getActiveWaterCol(t) {
+      if (isAtari()) return ATARI_WATER_COLS[t] || ATARI_PAL[11];
+      if (isCartoony()) return CARTOONY_PAL[11];
+      if (isN64()) return N64_PAL[11];
+      if (isRealistic()) return REALISTIC_PAL[11];
+      if (isBlueprint()) return BLUEPRINT_PAL[11];
+      if (isThermal()) return THERMAL_PAL[11];
+      return TEAM_WATER_COLS[t] || PAL[11];
+    }
+
+    function syncCanvasResolution() {
+      cssW = Math.max(240, window.innerWidth || canvas.clientWidth || 1280);
+      cssH = Math.max(136, window.innerHeight || canvas.clientHeight || 720);
+      dpr = Math.max(1, window.devicePixelRatio || 1);
+
+      canvas.classList.toggle("atari-active", isAtari());
+
+      let targetPxW;
+      let targetPxH;
+      if (isAtari()) {
+        targetPxW = Math.round(cssW * 0.45);
+        targetPxH = Math.round(cssH * 0.45);
+      } else if (isN64()) {
+        targetPxW = Math.max(480, Math.round(cssW * 0.75));
+        targetPxH = Math.max(272, Math.round(cssH * 0.75));
+      } else {
+        targetPxW = Math.round(cssW * dpr);
+        targetPxH = Math.round(cssH * dpr);
+      }
+
+      if (canvas.width !== targetPxW || canvas.height !== targetPxH) {
+        canvas.width = targetPxW;
+        canvas.height = targetPxH;
+      }
+
+      const effScaleX = canvas.width / LOGICAL_W;
+      const effScaleY = canvas.height / LOGICAL_H;
+      ctx.setTransform(effScaleX, 0, 0, effScaleY, 0, 0);
+      ctx.imageSmoothingEnabled = !isAtari();
+      viewScale = cssW / LOGICAL_W;
+    }
+
+    window.addEventListener("resize", syncCanvasResolution);
+    document.addEventListener("fullscreenchange", syncCanvasResolution);
+
+    const GRAV = 0.048;
+    const JUMP_VEL = -1.95;
+    const CTF_OWN_FLAG_KEEPOUT_R = 18;
+    const CTF_WALKBACK_FRAMES = 60;
+    const COMBAT_TIMEOUT_FRAMES = 900;
+    const START_COUNTDOWN_FRAMES = 180;
+    const HIDE_SEEK_GRACE_FRAMES = 300;
+
+    const FALLOFF_RAD = 58;
+    const NEAR_WATER_RAD = 22;
+    const CURSOR_CONV_RAD = 28;
+    const CLUMP_WARN_START = 36;
+    const CLUMP_BURST_LIMIT = 66;
+
+    const TEAM_COLS = {
+      1: PAL[10],
+      2: PAL[2],
+      3: PAL[5],
+      4: PAL[4],
+      5: "#ff922b",
+      6: "#f783ac",
+      7: "#3bc9db",
+      8: "#a9e34b"
+    };
+    const TEAM_WATER_COLS = {
+      1: "#8be9fd",
+      2: "#ff8787",
+      3: "#69f0ae",
+      4: "#ffe680",
+      5: "#ffc078",
+      6: "#fcc2d7",
+      7: "#99e9f2",
+      8: "#d8f5a2"
+    };
+    const TEAM_NAMES = {
+      1: "blue",
+      2: "red",
+      3: "green",
+      4: "yellow",
+      5: "orange",
+      6: "pink",
+      7: "cyan",
+      8: "lime"
+    };
+
+    const GAMEMODES = ["normal", "zero-g", "sticky", "iceboat", "ctf", "sudden-death", "infection", "hide-and-seek"];
+    const PACES = ["normal", "slow", "speed"];
+    const DIFFICULTIES = ["easy", "normal", "hard", "brutal"];
+    const PLAYER_MODES = ["1p", "2p", "4p"];
+
+    const PACE_CFG = {
+      slow:   { pullMult: 0.44, aiMult: 0.48, spdMult: 0.46, cursorSpd: 1.15, burstMult: 0.46, dampAdj: -0.055, ctfMult: 0.72 },
+      normal: { pullMult: 0.74, aiMult: 0.76, spdMult: 0.74, cursorSpd: 1.65, burstMult: 0.64, dampAdj: -0.022, ctfMult: 0.75 },
+      speed:  { pullMult: 1.48, aiMult: 1.42, spdMult: 1.45, cursorSpd: 2.80, burstMult: 1.15, dampAdj:  0.035, ctfMult: 1.00 }
+    };
+
+    const DIFF_CFG = {
+      easy:   { aiInterval: 16, pullMult: 0.85, convMult: 0.85, aiEveryTick: false, clumpChance: 0.025, clumpLen: 22, allowBurst: false, mouseMult: 1.35, leadMult: 0.20 },
+      normal: { aiInterval:  8, pullMult: 1.05, convMult: 1.15, aiEveryTick: false, clumpChance: 0.075, clumpLen: 34, allowBurst: true,  mouseMult: 1.65, leadMult: 0.45 },
+      hard:   { aiInterval:  5, pullMult: 1.22, convMult: 1.35, aiEveryTick: true,  clumpChance: 0.120, clumpLen: 42, allowBurst: true,  mouseMult: 1.90, leadMult: 0.70 },
+      brutal: { aiInterval:  3, pullMult: 1.38, convMult: 1.55, aiEveryTick: true,  clumpChance: 0.180, clumpLen: 48, allowBurst: true,  mouseMult: 2.15, leadMult: 0.95 }
+    };
+
+    let audioCtx = null;
+    let noiseBuffer = null;
+    let lastSoundTime = 0;
+    let lastWaterSoundTime = 0;
+    let titleStepIdx = 0;
+    let lastTitleNoteTime = 0;
+
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(function () {});
+      }
+      if (!noiseBuffer && audioCtx) {
+        const len = audioCtx.sampleRate * 1.0;
+        const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+        noiseBuffer = buf;
+      }
+      return audioCtx;
+    }
+
+    function playTitleThemePulse() {
+      const nowMs = performance.now();
+      const intervalMs = isAtari() ? 220 : (isCartoony() ? 250 : 300);
+      if (nowMs - lastTitleNoteTime < intervalMs) return;
+      lastTitleNoteTime = nowMs;
+      if (!audioCtx || audioCtx.state !== "running") return;
+
+      try {
+        const ta = getThemeAudio();
+        const notes = ta.titleNotes || [261.63, 329.63, 392.00, 523.25];
+        const rawFreq = notes[titleStepIdx % notes.length];
+        titleStepIdx += 1;
+        const freq = quantizeFreq(rawFreq);
+        const t0 = audioCtx.currentTime;
+        const dur = intervalMs * 0.00072;
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = ta.menuWave;
+        osc.frequency.setValueAtTime(freq, t0);
+        gain.gain.setValueAtTime(0.0004, t0);
+        gain.gain.linearRampToValueAtTime(0.015 * ta.gainMul, t0 + dur * 0.2);
+        gain.gain.exponentialRampToValueAtTime(0.0004, t0 + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.01);
+      } catch (e) {}
+    }
+
+    function playTone(freq, durSec = 0.07, type = null, gainVal = 0.03) {
+      const nowMs = performance.now();
+      if (nowMs - lastSoundTime < 45) return;
+      lastSoundTime = nowMs;
+      try {
+        const ac = ensureAudioCtx();
+        if (!ac) return;
+        const ta = getThemeAudio();
+        const t0 = ac.currentTime;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = type || ta.wave;
+        const f = quantizeFreq(freq);
+        osc.frequency.setValueAtTime(f, t0);
+        if (isCartoony()) {
+          osc.frequency.exponentialRampToValueAtTime(f * 1.28, t0 + durSec * 0.8);
+        } else if (isRealistic()) {
+          osc.frequency.exponentialRampToValueAtTime(f * 0.86, t0 + durSec);
+        }
+        gain.gain.setValueAtTime(gainVal * ta.gainMul, t0);
+        gain.gain.exponentialRampToValueAtTime(0.0008, t0 + durSec);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(t0);
+        osc.stop(t0 + durSec);
+      } catch (e) {}
+    }
+
+    function playWaterMotion(energy = 1.0) {
+      const nowMs = performance.now();
+      if (nowMs - lastWaterSoundTime < 55) return;
+      lastWaterSoundTime = nowMs;
+      try {
+        const ac = ensureAudioCtx();
+        if (!ac || !noiseBuffer) return;
+        const ta = getThemeAudio();
+        const t0 = ac.currentTime;
+        const dur = 0.075;
+        const normEnergy = Math.max(0.15, Math.min(2.5, energy));
+        const vol = Math.max(0.012, Math.min(0.065, 0.022 * normEnergy * ta.gainMul));
+
+        const nSrc = ac.createBufferSource();
+        nSrc.buffer = noiseBuffer;
+
+        const bp = ac.createBiquadFilter();
+        bp.type = "bandpass";
+        const baseFreq = quantizeFreq(ta.waterBase + Math.min(360, normEnergy * 120) + Math.random() * 65);
+        bp.frequency.setValueAtTime(baseFreq, t0);
+        bp.frequency.exponentialRampToValueAtTime(Math.max(140, baseFreq * 0.74), t0 + dur);
+        bp.Q.setValueAtTime(isBlueprint() ? 2.4 : 1.15, t0);
+
+        const gain = ac.createGain();
+        gain.gain.setValueAtTime(0.0008, t0);
+        gain.gain.linearRampToValueAtTime(vol, t0 + dur * 0.25);
+        gain.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+
+        nSrc.connect(bp);
+        bp.connect(gain);
+        gain.connect(ac.destination);
+        nSrc.start(t0, Math.random() * 0.6, dur + 0.01);
+      } catch (e) {}
+    }
+
+    function playMenuSound(freq = 360, durSec = 0.055, beepGain = 0.028, noiseGain = 0.045) {
+      const nowMs = performance.now();
+      if (nowMs - lastSoundTime < 35) return;
+      lastSoundTime = nowMs;
+      try {
+        const ac = ensureAudioCtx();
+        if (!ac || !noiseBuffer) return;
+        const ta = getThemeAudio();
+        const t0 = ac.currentTime;
+        const f = quantizeFreq(freq);
+
+        const osc = ac.createOscillator();
+        const oGain = ac.createGain();
+        osc.type = ta.menuWave;
+        osc.frequency.setValueAtTime(f, t0);
+        osc.frequency.exponentialRampToValueAtTime(f * (isRealistic() ? 0.94 : 1.14), t0 + durSec * 0.75);
+        oGain.gain.setValueAtTime(beepGain * ta.gainMul, t0);
+        oGain.gain.exponentialRampToValueAtTime(0.0008, t0 + durSec);
+        osc.connect(oGain);
+        oGain.connect(ac.destination);
+        osc.start(t0);
+        osc.stop(t0 + durSec);
+
+        const nSrc = ac.createBufferSource();
+        nSrc.buffer = noiseBuffer;
+        const filter = ac.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(quantizeFreq(ta.waterBase * 2.4), t0);
+        filter.Q.setValueAtTime(1.6, t0);
+        const nGain = ac.createGain();
+        const nDur = Math.min(durSec, 0.045);
+        nGain.gain.setValueAtTime(noiseGain * ta.gainMul, t0);
+        nGain.gain.exponentialRampToValueAtTime(0.0008, t0 + nDur);
+        nSrc.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(ac.destination);
+        nSrc.start(t0, Math.random() * 0.5, nDur + 0.01);
+      } catch (e) {}
+    }
+
+    function playBurstExplosion(intensity = 1.0) {
+      try {
+        const ac = ensureAudioCtx();
+        if (!ac || !noiseBuffer) return;
+        const ta = getThemeAudio();
+        const t0 = ac.currentTime;
+        const dur = 0.28;
+        const vol = Math.max(0.02, Math.min(0.14, 0.085 * intensity * ta.gainMul));
+
+        const nSrc = ac.createBufferSource();
+        nSrc.buffer = noiseBuffer;
+        const lp = ac.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(ta.lpHz, t0);
+        lp.frequency.exponentialRampToValueAtTime(52, t0 + dur);
+        lp.Q.setValueAtTime(1.1, t0);
+
+        const nGain = ac.createGain();
+        nGain.gain.setValueAtTime(vol, t0);
+        nGain.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+
+        nSrc.connect(lp);
+        lp.connect(nGain);
+        nGain.connect(ac.destination);
+        nSrc.start(t0, Math.random() * 0.4, dur + 0.02);
+
+        const sub = ac.createOscillator();
+        const subGain = ac.createGain();
+        sub.type = ta.wave;
+        sub.frequency.setValueAtTime(quantizeFreq(135), t0);
+        sub.frequency.exponentialRampToValueAtTime(32, t0 + dur * 0.85);
+        subGain.gain.setValueAtTime(vol * 0.9, t0);
+        subGain.gain.exponentialRampToValueAtTime(0.0008, t0 + dur * 0.85);
+        sub.connect(subGain);
+        subGain.connect(ac.destination);
+        sub.start(t0);
+        sub.stop(t0 + dur * 0.85);
+      } catch (e) {}
+    }
+
+    let playerMode = "1p";
+    function getHumanCount() {
+      if (playerMode === "4p") return 4;
+      if (playerMode === "2p") return 2;
+      return 1;
+    }
+
+    let numTeams = 4;
+    let divisions = 1;
+    let totalParts = 96;
+    let mapMode = "auto";
+    let gamemode = "normal";
+    let pace = "normal";
+    let difficulty = "normal";
+    let graphicsMode = "modern";
+
+    let totalRounds = 3;
+    let roundsToWin = 2;
+    let currentRound = 1;
+    let roundWins = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 };
+    const ctfCapturesToWin = 3;
+
+    let mode = "menu";
+    let menuSel = 1;
+    let settingsSel = 1;
+    let drumSpin = 0;
+    let drumDir = 0;
+    let frameTick = 0;
+    let startCountdown = 0;
+    let hideSeekTimer = 0;
+    let shake = 0;
+    let camX = 0;
+    let camY = 0;
+    let arenaShrinkInset = 0;
+
+    let map = [];
+    let parts = [];
+    let fxParts = [];
+    let elimBanners = [];
+    let flags = {};
+    let aliveTeams = { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true };
+    let teamLastCombat = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 };
+
+    let winTeam = null;
+    let miniwinTeam = null;
+    let miniwinTimer = 0;
+    let winFreeze = 0;
+    let winGradProg = 0;
+
+    const pState = Array.from({ length: 4 }, function () {
+      return {
+        mx: 120, my: 68, wx: 120, wy: 68,
+        camX: 0, camY: 0,
+        clumpHold: 0, clumpSpent: false, clumpBurst: 0, burstOx: 0, burstOy: 0,
+        squad: 1, tiltX: 0, jumpQueue: 0
+      };
+    });
+
+    const aiTargets = Array.from({ length: 8 }, function () { return { x: 160, y: 96, state: "scout", spottedX: null, spottedY: null, memory: 0 }; });
+    const aiDiv2Targets = Array.from({ length: 8 }, function () { return { x: 160, y: 96, state: "guard" }; });
+    const aiMice = Array.from({ length: 8 }, function () {
+      return {
+        x: 192, y: 96, tiltX: 0, jumpQueue: 0,
+        clumping: false, hold: 0, spent: false, burst: 0, box: 0, boy: 0, clumpTimer: 0
+      };
+    });
+
+    const keysDown = new Set();
+    const keysPressed = new Set();
+    let mouseScrX = 120;
+    let mouseScrY = 68;
+    let hasMouseMove = false;
+    let mLeft = false, mRight = false, prevMLeft = false, prevMRight = false;
+
+    // Performance spatial hash & per-frame wall LOS cache
+    const GRID_CELL = 16;
+    let spatialGrid = new Map();
+    let wallQueryCache = new Map();
+
+    function getCellKey(cx, cy) {
+      return (cx << 12) ^ cy;
+    }
+
+    function rebuildSpatialGrid() {
+      spatialGrid.clear();
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (!p) continue;
+        const cx = Math.floor(p.x / GRID_CELL);
+        const cy = Math.floor(p.y / GRID_CELL);
+        const key = getCellKey(cx, cy);
+        let bucket = spatialGrid.get(key);
+        if (!bucket) {
+          bucket = [];
+          spatialGrid.set(key, bucket);
+        }
+        bucket.push(i);
+      }
+    }
+
+    function cachedHasWallBetween(x1, y1, x2, y2) {
+      const qx1 = Math.round(x1 * 0.5);
+      const qy1 = Math.round(y1 * 0.5);
+      const qx2 = Math.round(x2 * 0.5);
+      const qy2 = Math.round(y2 * 0.5);
+      const key = `${qx1},${qy1}:${qx2},${qy2}`;
+      if (wallQueryCache.has(key)) return wallQueryCache.get(key);
+      const res = hasWallBetween(x1, y1, x2, y2);
+      wallQueryCache.set(key, res);
+      return res;
+    }
+
+    function mid(lo, val, hi) {
+      return Math.max(lo, Math.min(hi, val));
+    }
+    function rnd(n = 1) {
+      return Math.random() * n;
+    }
+    function isCtf() { return gamemode === "ctf"; }
+    function isSuddenDeath() { return gamemode === "sudden-death"; }
+    function isInfection() { return gamemode === "infection"; }
+    function isHideAndSeek() { return gamemode === "hide-and-seek"; }
+    function isZeroGMode() { return gamemode === "zero-g" || isHideAndSeek(); }
+
+    function isActionHeld(pIdx, action) {
+      const b = playerBindings[pIdx]?.[action];
+      if (!b) return false;
+      for (let i = 0; i < b.keys.length; i++) {
+        if (keysDown.has(b.keys[i])) return true;
+      }
+      const pads = navigator.getGamepads ? navigator.getGamepads() : null;
+      const pad = pads && pads[pIdx];
+      if (pad && pad.buttons) {
+        for (let i = 0; i < b.buttons.length; i++) {
+          const btn = pad.buttons[b.buttons[i]];
+          if (btn && btn.pressed) return true;
+        }
+      }
+      return false;
+    }
+
+    function isActionJustPressed(pIdx, action) {
+      const b = playerBindings[pIdx]?.[action];
+      if (!b) return false;
+      for (let i = 0; i < b.keys.length; i++) {
+        if (keysPressed.has(b.keys[i])) return true;
+      }
+      const pads = navigator.getGamepads ? navigator.getGamepads() : null;
+      const pad = pads && pads[pIdx];
+      if (pad && pad.buttons) {
+        for (let i = 0; i < b.buttons.length; i++) {
+          const btn = pad.buttons[b.buttons[i]];
+          if (btn && btn.pressed && !btn._wasPressed) return true;
+        }
+      }
+      return false;
+    }
+
+    function getPlayerTiltInput(pIdx) {
+      let dir = 0;
+      if (isActionHeld(pIdx, "moveLeft")) dir -= 1;
+      if (isActionHeld(pIdx, "moveRight")) dir += 1;
+
+      const pads = navigator.getGamepads ? navigator.getGamepads() : null;
+      const pad = pads && pads[pIdx];
+      if (pad && pad.axes && Math.abs(pad.axes[0] || 0) > 0.2) {
+        dir = mid(-1, dir + pad.axes[0], 1);
+      }
+
+      if (pIdx === 0 && dir === 0 && hasMouseMove && playerMode === "1p") {
+        const normTilt = mid(-1, (mouseScrX - LOGICAL_W * 0.5) / (LOGICAL_W * 0.36), 1);
+        if (Math.abs(normTilt) >= 0.06) dir = normTilt;
+      }
+      return dir;
+    }
+
+    function applyWorldSize() {
+      const cfg = MAP_SIZE_CFG[mapSize] || MAP_SIZE_CFG.standard;
+      if (isHideAndSeek()) {
+        WORLD_W = Math.round(cfg.w * 1.35);
+        WORLD_H = Math.round(cfg.h * 1.35);
+      } else {
+        WORLD_W = cfg.w;
+        WORLD_H = cfg.h;
+      }
+      COLS = Math.floor(WORLD_W / TILE);
+      ROWS = Math.floor(WORLD_H / TILE);
+      camX = mid(0, camX, Math.max(0, WORLD_W - LOGICAL_W));
+      camY = mid(0, camY, Math.max(0, WORLD_H - LOGICAL_H));
+    }
+    function getRecommendedTotalParts() {
+      const sizeCfg = MAP_SIZE_CFG[mapSize] || MAP_SIZE_CFG.standard;
+      const teamScale = Math.max(1, numTeams / 2);
+      const modeMul = isHideAndSeek() ? 1.25 : 1.0;
+      return mid(24, Math.round(sizeCfg.baseParts * teamScale * modeMul), 320);
+    }
+    function getDefaultDivisions() { return isCtf() ? 2 : 1; }
+    function getRoundsToWin() {
+      if (totalRounds <= 0) return 1;
+      return Math.ceil(totalRounds * 0.5);
+    }
+    function getDiff() { return DIFF_CFG[difficulty] || DIFF_CFG.normal; }
+    function getPace() { return PACE_CFG[pace] || PACE_CFG.normal; }
+    function getCtfScale() { return isCtf() ? (getPace().ctfMult || 0.75) : 1.0; }
+    function isHumanTeam(t) {
+      return t >= 1 && t <= getHumanCount() && t <= numTeams;
+    }
+    function isAiTeam(t) {
+      if (t < 1 || t > numTeams) return false;
+      return !isHumanTeam(t);
+    }
+    function hasMultipleDivisionsForTeam(t) { return divisions > 1; }
+    function getTeamBlobCountForMode(t, perTeam, divCnt) {
+      if (isCtf() && t !== 1) {
+        const desired = Math.max(divCnt * 2, Math.floor(perTeam * 0.65));
+        return Math.max(1, Math.min(desired, Math.max(divCnt, totalParts - divCnt)));
+      }
+      if (isInfection() && numTeams > 1) {
+        if (t === 1) return Math.max(divCnt * 2, Math.floor(perTeam * 0.55));
+        return Math.max(divCnt * 2, Math.floor(perTeam * 1.15));
+      }
+      if (isHideAndSeek() && numTeams > 1) {
+        if (t === 1) return Math.max(divCnt * 2, Math.floor(perTeam * 0.75));
+        return Math.max(divCnt * 2, Math.floor(perTeam * 0.85));
+      }
+      return perTeam;
+    }
+    function isActiveDivisionForTeam(p) {
+      if (isHumanTeam(p.team)) {
+        if (!hasMultipleDivisionsForTeam(p.team)) return true;
+        return p.squad === pState[p.team - 1].squad;
+      }
+      return true;
+    }
+    function isCarryingAnyFlag(p) {
+      if (!isCtf()) return false;
+      const keys = Object.keys(flags);
+      for (let i = 0; i < keys.length; i++) {
+        const f = flags[keys[i]];
+        if (f && f.carrier === p) return true;
+      }
+      return false;
+    }
+    function isCarryingEnemyFlag(p) {
+      if (!isCtf()) return false;
+      const keys = Object.keys(flags);
+      for (let i = 0; i < keys.length; i++) {
+        const ft = keys[i];
+        const f = flags[ft];
+        if (f && Number(ft) !== p.team && f.carrier === p) return true;
+      }
+      return false;
+    }
+    function markCombat(t) {
+      if (t >= 1 && t <= 8) teamLastCombat[t] = frameTick;
+    }
+
+    function getArenaBounds() {
+      if (!isSuddenDeath()) {
+        return {
+          minX: TILE,
+          maxX: WORLD_W - TILE - 1,
+          minY: TILE,
+          maxY: WORLD_H - TILE - 1
+        };
+      }
+      const maxInsetX = Math.max(24, WORLD_W * 0.36);
+      const maxInsetY = Math.max(18, WORLD_H * 0.34);
+      const progress = Math.min(1, arenaShrinkInset / maxInsetX);
+      const insetX = TILE + progress * maxInsetX;
+      const insetY = TILE + progress * maxInsetY;
+      return {
+        minX: insetX,
+        maxX: WORLD_W - insetX - 1,
+        minY: insetY,
+        maxY: WORLD_H - insetY - 1
+      };
+    }
+
+    function setTileSafe(c, r) {
+      if (c > 1 && c < COLS - 2 && r > 1 && r < ROWS - 2) {
+        map[r][c] = 1;
+      }
+    }
+
+    function genLevel() {
+      applyWorldSize();
+      map = [];
+      for (let y = 0; y < ROWS; y++) {
+        map[y] = [];
+        for (let x = 0; x < COLS; x++) {
+          map[y][x] = (y >= ROWS - 2 || x === 0 || x === COLS - 1 || y === 0) ? 1 : 0;
+        }
+      }
+
+      if (mapMode === "auto") {
+        if (isCtf()) {
+          const midC = Math.floor(COLS * 0.5);
+          const midR = Math.floor(ROWS * 0.5);
+
+          for (let dx = -2; dx <= 2; dx++) {
+            setTileSafe(midC + dx, midR - 4);
+            setTileSafe(midC + dx, midR + 4);
+          }
+          for (let dy = -2; dy <= 2; dy++) {
+            setTileSafe(midC - 7, midR + dy);
+            setTileSafe(midC + 7, midR + dy);
+          }
+
+          const cLeft = Math.floor(COLS * 0.25);
+          const cRight = Math.floor(COLS * 0.75);
+          const rTop = Math.floor(ROWS * 0.28);
+          const rBot = Math.floor(ROWS * 0.72);
+
+          for (let dy = -1; dy <= 1; dy++) {
+            setTileSafe(cLeft, midR + dy);
+            setTileSafe(cRight, midR + dy);
+          }
+          for (let dx = -1; dx <= 1; dx++) {
+            setTileSafe(midC + dx, rTop);
+            setTileSafe(midC + dx, rBot);
+          }
+
+          const blocks = [
+            [9, 7], [10, 7], [9, 8],
+            [COLS - 10, 7], [COLS - 11, 7], [COLS - 10, 8],
+            [9, ROWS - 8], [10, ROWS - 8], [9, ROWS - 9],
+            [COLS - 10, ROWS - 8], [COLS - 11, ROWS - 8], [COLS - 10, ROWS - 9]
+          ];
+          for (let i = 0; i < blocks.length; i++) {
+            setTileSafe(blocks[i][0], blocks[i][1]);
+          }
+        } else {
+          const pillarCount = Math.max(2, Math.round(COLS / 18));
+          for (let pIdx = 1; pIdx <= pillarCount; pIdx++) {
+            const frac = pIdx / (pillarCount + 1);
+            const px = mid(6, Math.floor(COLS * frac) + Math.floor(rnd(3)) - 1, COLS - 7);
+            const wh = 2 + Math.floor(rnd(3));
+            const topY = ROWS - 2 - wh;
+            for (let y = topY; y <= ROWS - 3; y++) map[y][px] = 1;
+          }
+
+          const layers = [];
+          for (let ly = ROWS - 6; ly > 4; ly -= 4) {
+            layers.push(ly);
+          }
+          for (let li = 0; li < layers.length; li++) {
+            const ly = layers[li];
+            let cx = 4;
+            while (cx < COLS - 7) {
+              const pw = 4 + Math.floor(rnd(5));
+              if (rnd() < 0.78) {
+                for (let dx = 0; dx < pw; dx++) {
+                  if (cx + dx < COLS - 2 && ly > 2) map[ly][cx + dx] = 1;
+                }
+              }
+              cx += pw + 3 + Math.floor(rnd(4));
+            }
+          }
+        }
+      }
+    }
+
+    function isSolid(px, py) {
+      if (!map || !map.length) return true;
+      const tx = Math.floor(px / TILE);
+      const ty = Math.floor(py / TILE);
+      if (tx < 0 || tx >= COLS || ty < 0 || ty >= ROWS) return true;
+      return map[ty][tx] === 1;
+    }
+
+    function hasWallBetween(x1, y1, x2, y2) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= 1) return false;
+      const step = 3.0;
+      const steps = Math.ceil(dist / step);
+      for (let s = 1; s < steps; s++) {
+        const t = s / steps;
+        if (isSolid(x1 + dx * t, y1 + dy * t)) return true;
+      }
+      return false;
+    }
+
+    function getAdjacentWallDir(px, py) {
+      if (isSolid(px - 3.2, py) || isSolid(px - 3.2, py - 2.2)) return -1;
+      if (isSolid(px + 3.2, py) || isSolid(px + 3.2, py - 2.2)) return 1;
+      return 0;
+    }
+
+    function fastCountWallSupportBelow(blobIndex, ax, ay, ateam, wallDir) {
+      if (wallDir === 0) return 0;
+      const minCx = Math.floor((ax - 8) / GRID_CELL);
+      const maxCx = Math.floor((ax + 8) / GRID_CELL);
+      const minCy = Math.floor(ay / GRID_CELL);
+      const maxCy = Math.floor((ay + 19) / GRID_CELL);
+      let support = 0;
+
+      for (let cy = minCy; cy <= maxCy; cy++) {
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          const bucket = spatialGrid.get(getCellKey(cx, cy));
+          if (!bucket) continue;
+          for (let idx = 0; idx < bucket.length; idx++) {
+            const k = bucket[idx];
+            if (k === blobIndex) continue;
+            const q = parts[k];
+            if (!q || q.team !== ateam || (q.walkback || 0) > 0) continue;
+            const dy = q.y - ay;
+            const dx = Math.abs(q.x - ax);
+            if (dy > 1.5 && dy < 18 && dx < 7.5) {
+              support += 1;
+              if (support >= 6) return support;
+            }
+          }
+        }
+      }
+      return support;
+    }
+
+    function fastCountLocalPressure(px, py, atkTeam, defTeam, rad) {
+      const r2 = rad * rad;
+      const minCx = Math.floor((px - rad) / GRID_CELL);
+      const maxCx = Math.floor((px + rad) / GRID_CELL);
+      const minCy = Math.floor((py - rad) / GRID_CELL);
+      const maxCy = Math.floor((py + rad) / GRID_CELL);
+      let atkAlly = 0, defAlly = 0;
+
+      for (let cy = minCy; cy <= maxCy; cy++) {
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          const bucket = spatialGrid.get(getCellKey(cx, cy));
+          if (!bucket) continue;
+          for (let idx = 0; idx < bucket.length; idx++) {
+            const q = parts[bucket[idx]];
+            if (!q) continue;
+            const dx = q.x - px;
+            const dy = q.y - py;
+            if (dx * dx + dy * dy <= r2 && !cachedHasWallBetween(px, py, q.x, q.y)) {
+              if (q.team === atkTeam) atkAlly++;
+              else if (q.team === defTeam) defAlly++;
+            }
+          }
+        }
+      }
+      return [atkAlly, defAlly];
+    }
+
+    function getWaterTouchFactor(p) {
+      if (isZeroGMode() || gamemode === "iceboat") return 1.0;
+      if (gamemode === "sticky") return 0.15;
+      const spd = Math.hypot(p.vx || 0, p.vy || 0);
+      const nearFloor = isSolid(p.x, p.y + 3.2);
+      const nearWall = getAdjacentWallDir(p.x, p.y) !== 0;
+      if (!nearFloor && !nearWall) return 1.0;
+      if (spd > 0.75) return Math.min(1.0, 0.45 + spd * 0.35);
+      return 0.2;
+    }
+
+    function getSpawnSlots() {
+      const leftX = 24;
+      const rightX = Math.max(leftX + 24, WORLD_W - 56);
+      const midX = Math.floor(WORLD_W * 0.5) - 12;
+      const topY = 28;
+      const midY = Math.floor(WORLD_H * 0.5);
+      const botFloorY = (ROWS - 4) * TILE;
+      const upperFloorY = Math.max(topY + 16, (ROWS - 12) * TILE);
+
+      if (isCtf() || isHideAndSeek()) {
+        return [
+          { x: leftX, y: topY },
+          { x: rightX, y: WORLD_H - 36 },
+          { x: rightX, y: topY },
+          { x: leftX, y: WORLD_H - 36 },
+          { x: midX, y: topY },
+          { x: midX, y: WORLD_H - 36 },
+          { x: leftX, y: midY },
+          { x: rightX, y: midY }
+        ];
+      }
+      return [
+        { x: leftX, y: botFloorY },
+        { x: rightX, y: botFloorY },
+        { x: leftX, y: upperFloorY },
+        { x: rightX, y: upperFloorY },
+        { x: midX, y: botFloorY },
+        { x: midX, y: upperFloorY },
+        { x: leftX, y: topY + 12 },
+        { x: rightX, y: topY + 12 }
+      ];
+    }
+
+    function getBaseSpawnPos(t) {
+      const spawns = getSpawnSlots();
+      const sp = spawns[(t - 1) % spawns.length] || spawns[0];
+      let bx = mid(TILE + 3, sp.x + 12, WORLD_W - TILE - 4);
+      let by = mid(TILE + 3, sp.y + (isCtf() ? 4 : -6), WORLD_H - TILE * 2 - 3);
+      if (isCtf() && flags[t]) {
+        const f = flags[t];
+        const dx = bx - f.hx;
+        const dy = by - f.hy;
+        const d2 = dx * dx + dy * dy;
+        const minR = CTF_OWN_FLAG_KEEPOUT_R + 4;
+        if (d2 < minR * minR) {
+          const d = Math.max(1, Math.hypot(dx, dy));
+          bx = mid(TILE + 3, f.hx + (dx / d) * minR, WORLD_W - TILE - 4);
+          by = mid(TILE + 3, f.hy + (dy / d) * minR, WORLD_H - TILE * 2 - 3);
+        }
+      }
+      return [bx, by];
+    }
+
+    function initCtfFlags() {
+      flags = {};
+      const spawns = getSpawnSlots();
+      for (let t = 1; t <= numTeams; t++) {
+        const sp = spawns[(t - 1) % spawns.length];
+        const hx = mid(TILE + 6, sp.x + 8, WORLD_W - TILE - 6);
+        const hy = mid(TILE + 6, sp.y + 4, WORLD_H - TILE * 2 - 4);
+        flags[t] = {
+          team: t,
+          hx, hy,
+          x: hx, y: hy,
+          carrier: null,
+          passCd: 0,
+          score: 0
+        };
+      }
+    }
+
+    function returnFlagHome(t) {
+      const f = flags[t];
+      if (f) {
+        f.x = f.hx;
+        f.y = f.hy;
+        f.carrier = null;
+        f.passCd = 0;
+      }
+    }
+
+    function spawnCaptureFx(px, py, col) {
+      const pal = getActivePalette();
+      for (let k = 0; k < 5; k++) {
+        const ang = rnd(Math.PI * 2);
+        const spd = 0.5 + rnd(1.1);
+        fxParts.push({
+          x: px, y: py,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 0.3,
+          life: 6 + Math.floor(rnd(4)),
+          col: col || pal[12]
+        });
+      }
+    }
+
+    function spawnTileFx(tx, ty) {
+      const pal = getActivePalette();
+      const cx = tx * TILE + TILE * 0.5;
+      const cy = ty * TILE + TILE * 0.5;
+      for (let k = 0; k < 6; k++) {
+        const ang = rnd(Math.PI * 2);
+        const spd = 0.6 + rnd(1.4);
+        fxParts.push({
+          x: cx, y: cy,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 0.5,
+          life: 5 + Math.floor(rnd(5)),
+          col: (k % 2 === 0) ? pal[12] : pal[4]
+        });
+      }
+      playTone(260, 0.06, "triangle", 0.03);
+    }
+
+    function updateFxParts() {
+      for (let i = fxParts.length - 1; i >= 0; i--) {
+        const p = fxParts[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        if (!isCtf() && !isZeroGMode()) p.vy += 0.08;
+        p.life -= 1;
+        if (p.life <= 0) fxParts.splice(i, 1);
+      }
+    }
+
+    function spawnElimBanner(t) {
+      const pal = getActivePalette();
+      const col = getActiveTeamCol(t) || pal[12];
+      const tName = TEAM_NAMES[t] || `t${t}`;
+      const msg = `${tName} team has been eliminated`;
+      elimBanners.push({
+        team: t,
+        text: msg,
+        col,
+        x: Math.floor((LOGICAL_W - msg.length * 5) * 0.5),
+        y: -12 + (elimBanners.length - 1) * 12,
+        vy: 0.35,
+        age: 0
+      });
+      shake = Math.max(shake, 3);
+      playTone(150, 0.16, "sawtooth", 0.04);
+    }
+
+    function updateElimBanners() {
+      for (let i = elimBanners.length - 1; i >= 0; i--) {
+        const b = elimBanners[i];
+        b.age += 1;
+        b.vy = Math.min(2.4, b.vy + 0.045);
+        b.y += b.vy;
+        if (b.y > LOGICAL_H + 14 || b.age > 240) elimBanners.splice(i, 1);
+      }
+    }
+
+    function finishRound(winnerT) {
+      roundWins[winnerT] = (roundWins[winnerT] || 0) + 1;
+      const reqWins = getRoundsToWin();
+      const seriesOver = (totalRounds <= 0) || (roundWins[winnerT] >= reqWins) || (currentRound >= totalRounds);
+
+      if (seriesOver) {
+        let bestT = winnerT;
+        let bestW = -1;
+        for (let t = 1; t <= numTeams; t++) {
+          if ((roundWins[t] || 0) > bestW) {
+            bestW = roundWins[t] || 0;
+            bestT = t;
+          }
+        }
+        winTeam = bestT;
+        winFreeze = 45;
+        winGradProg = 0;
+        shake = 6;
+        playTone(587, 0.22, null, 0.045);
+      } else {
+        miniwinTeam = winnerT;
+        miniwinTimer = 110;
+        mode = "miniwin";
+        shake = 3;
+        playTone(440, 0.14, null, 0.035);
+      }
+    }
+
+    function startCtfCarrierWalkback(p) {
+      if (!p) return;
+      const keys = Object.keys(flags);
+      for (let i = 0; i < keys.length; i++) {
+        const f = flags[keys[i]];
+        if (f && f.carrier === p) {
+          f.carrier = null;
+          f.passCd = 10;
+        }
+      }
+      const [bx, by] = getBaseSpawnPos(p.team);
+      const col = getActiveTeamCol(p.team);
+      spawnCaptureFx(p.x, p.y, col);
+      p.targetX = mid(TILE + 3, bx + rnd(10) - 5, WORLD_W - TILE - 4);
+      p.targetY = mid(TILE + 3, by + rnd(10) - 5, WORLD_H - TILE * 2 - 4);
+      p.vx = 0;
+      p.vy = 0;
+      p.g = false;
+      p.cap = 0;
+      p.ccool = CTF_WALKBACK_FRAMES;
+      p.walkback = CTF_WALKBACK_FRAMES;
+      playTone(220, 0.10, "triangle", 0.035);
+    }
+
+    function updateCtfWalkbacks() {
+      if (!isCtf()) return;
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if ((p.walkback || 0) > 0) {
+          p.walkback -= 1;
+          p.ccool = Math.max(p.ccool, p.walkback);
+          p.cap = 0;
+
+          const [fallbackX, fallbackY] = getBaseSpawnPos(p.team);
+          const gx = p.targetX ?? fallbackX;
+          const gy = p.targetY ?? fallbackY;
+          const dx = gx - p.x;
+          const dy = gy - p.y;
+          const dist = Math.hypot(dx, dy);
+
+          if (p.walkback === 0) {
+            const nx = mid(TILE + 2, gx, WORLD_W - TILE - 3);
+            const ny = mid(TILE + 2, gy, WORLD_H - TILE * 2 - 3);
+            if (!isSolid(nx, ny)) {
+              p.x = nx;
+              p.y = ny;
+            }
+            spawnCaptureFx(p.x, p.y, getActiveTeamCol(p.team));
+          } else if (dist > 0.35) {
+            const rem = Math.max(1, p.walkback + 1);
+            const stepX = mid(-2.2, dx / rem, 2.2);
+            const stepY = mid(-2.2, dy / rem, 2.2);
+            const nx = mid(TILE + 2, p.x + stepX, WORLD_W - TILE - 3);
+            const ny = mid(TILE + 2, p.y + stepY, WORLD_H - TILE * 2 - 3);
+            if (!isSolid(nx, p.y)) p.x = nx;
+            if (!isSolid(p.x, ny)) p.y = ny;
+          }
+          p.vx = 0;
+          p.vy = 0;
+        }
+      }
+    }
+
+    function respawnTeam(t) {
+      if (t < 1 || t > numTeams) return;
+      if (parts.some(function (p) { return p.team === t; })) return;
+      const spawns = getSpawnSlots();
+      const sp = spawns[((t + Math.floor(frameTick / 120) - 1) % spawns.length)];
+      const col = getActiveTeamCol(t);
+      const divCnt = mid(1, divisions, 4);
+      const perTeam = Math.max(divCnt, Math.floor(totalParts / numTeams));
+      const teamPartsCnt = getTeamBlobCountForMode(t, perTeam, divCnt);
+      const teamDivs = hasMultipleDivisionsForTeam(t) ? divCnt : 1;
+
+      for (let i = 0; i < teamPartsCnt; i++) {
+        const sq = (i % teamDivs) + 1;
+        const px = mid(TILE + 2, sp.x + rnd(26), WORLD_W - TILE - 3);
+        const py = mid(TILE + 2, sp.y - rnd(12), WORLD_H - TILE * 2 - 2);
+        parts.push({
+          x: px, y: py,
+          vx: rnd(0.6) - 0.3,
+          vy: (isCtf() || isZeroGMode()) ? (rnd(0.6) - 0.3) : -0.8,
+          team: t, squad: sq,
+          g: false, jcd: 0, cap: 0, ccool: 15, walkback: 0
+        });
+        spawnCaptureFx(px, py, col);
+      }
+
+      aliveTeams[t] = true;
+      markCombat(t);
+      shake = Math.max(shake, 3);
+    }
+
+    function checkCowardRespawns() {
+      if (isSuddenDeath() || isInfection() || isHideAndSeek()) return;
+      if (numTeams < 2 || winTeam !== null || mode === "miniwin") return;
+      const counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 };
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        counts[p.team] = (counts[p.team] || 0) + 1;
+      }
+      for (let t = 1; t <= numTeams; t++) {
+        if (counts[t] === 0 && (frameTick - (teamLastCombat[t] || 0)) >= COMBAT_TIMEOUT_FRAMES) {
+          respawnTeam(t);
+        }
+      }
+    }
+
+    function checkTeamStatus() {
+      if (winTeam !== null || mode === "miniwin") return;
+      if (isCtf()) {
+        for (let t = 1; t <= numTeams; t++) {
+          if (flags[t] && flags[t].score >= ctfCapturesToWin) {
+            finishRound(t);
+            return;
+          }
+        }
+        return;
+      }
+
+      const counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 };
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        counts[p.team] = (counts[p.team] || 0) + 1;
+      }
+
+      for (let t = 1; t <= numTeams; t++) {
+        if (aliveTeams[t] && counts[t] === 0) {
+          aliveTeams[t] = false;
+          spawnElimBanner(t);
+        }
+      }
+
+      if (numTeams > 1) {
+        const remaining = [];
+        for (let t = 1; t <= numTeams; t++) {
+          if (aliveTeams[t]) remaining.push(t);
+        }
+        if (remaining.length === 1) finishRound(remaining[0]);
+      }
+    }
+
+    function spawnTeams() {
+      applyWorldSize();
+      divisions = getDefaultDivisions();
+      arenaShrinkInset = 0;
+      hideSeekTimer = isHideAndSeek() ? HIDE_SEEK_GRACE_FRAMES : 0;
+      parts = [];
+      fxParts = [];
+      elimBanners = [];
+      winTeam = null;
+      miniwinTeam = null;
+      miniwinTimer = 0;
+      winFreeze = 0;
+      winGradProg = 0;
+
+      aliveTeams = { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false, 7: false, 8: false };
+      teamLastCombat = { 1: frameTick, 2: frameTick, 3: frameTick, 4: frameTick, 5: frameTick, 6: frameTick, 7: frameTick, 8: frameTick };
+      for (let t = 1; t <= numTeams; t++) aliveTeams[t] = true;
+
+      if (isCtf()) initCtfFlags();
+
+      const divCnt = mid(1, divisions, 4);
+      const perTeam = Math.max(divCnt, Math.floor(totalParts / numTeams));
+      const spawns = getSpawnSlots();
+
+      for (let t = 1; t <= numTeams; t++) {
+        const sp = spawns[(t - 1) % spawns.length];
+        const teamPartsCnt = getTeamBlobCountForMode(t, perTeam, divCnt);
+        const teamDivs = hasMultipleDivisionsForTeam(t) ? divCnt : 1;
+
+        for (let i = 0; i < teamPartsCnt; i++) {
+          const sq = (i % teamDivs) + 1;
+          let px = mid(TILE + 2, sp.x + rnd(26), WORLD_W - TILE - 3);
+          let py = mid(TILE + 2, sp.y - rnd(12), WORLD_H - TILE * 2 - 2);
+          if (isCtf() && flags[t]) {
+            const f = flags[t];
+            const dx = px - f.hx;
+            const dy = py - f.hy;
+            const d2 = dx * dx + dy * dy;
+            const minR = CTF_OWN_FLAG_KEEPOUT_R + 3;
+            if (d2 < minR * minR) {
+              const d = Math.max(1, Math.hypot(dx, dy));
+              px = mid(TILE + 2, f.hx + (dx / d) * minR, WORLD_W - TILE - 3);
+              py = mid(TILE + 2, f.hy + (dy / d) * minR, WORLD_H - TILE * 2 - 2);
+            }
+          }
+          parts.push({
+            x: px, y: py,
+            vx: rnd(0.3) - 0.15,
+            vy: (isCtf() || isZeroGMode()) ? (rnd(0.3) - 0.15) : 0,
+            team: t, squad: sq,
+            g: false, jcd: 0, cap: 0, ccool: 0, walkback: 0, hazard: 0
+          });
+        }
+      }
+
+      for (let idx = 0; idx < 4; idx++) {
+        const sp = spawns[idx % spawns.length];
+        const ps = pState[idx];
+        ps.wx = mid(TILE + 4, sp.x + 12, WORLD_W - TILE - 4);
+        ps.wy = mid(TILE + 4, sp.y - 6, WORLD_H - TILE * 2 - 4);
+        ps.camX = mid(0, ps.wx - LOGICAL_W * 0.5, Math.max(0, WORLD_W - LOGICAL_W));
+        ps.camY = mid(0, ps.wy - LOGICAL_H * 0.5, Math.max(0, WORLD_H - LOGICAL_H));
+        ps.mx = mid(0, ps.wx - ps.camX, LOGICAL_W - 1);
+        ps.my = mid(0, ps.wy - ps.camY, LOGICAL_H - 1);
+        ps.clumpHold = 0;
+        ps.clumpSpent = false;
+        ps.clumpBurst = 0;
+        ps.squad = 1;
+        ps.tiltX = 0;
+        ps.jumpQueue = 0;
+      }
+
+      camX = pState[0].camX;
+      camY = pState[0].camY;
+
+      for (let k = 0; k < 8; k++) {
+        const sp = spawns[k % spawns.length];
+        const m = aiMice[k];
+        aiTargets[k] = {
+          x: sp.x + 12,
+          y: sp.y - 6,
+          state: isHideAndSeek() ? "blind-search" : "scout",
+          spottedX: null,
+          spottedY: null,
+          memory: 0
+        };
+        aiDiv2Targets[k] = { x: WORLD_W * 0.5, y: WORLD_H * 0.5, state: "guard" };
+        m.x = sp.x + 12;
+        m.y = sp.y - 6;
+        m.tiltX = 0;
+        m.jumpQueue = 0;
+        m.clumping = false;
+        m.hold = 0;
+        m.spent = false;
+        m.burst = 0;
+        m.clumpTimer = 0;
+      }
+    }
+
+    function constrainCtfFlagZones() {
+      if (!isCtf()) return;
+      const r = CTF_OWN_FLAG_KEEPOUT_R;
+      const r2 = r * r;
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (!isCarryingEnemyFlag(p)) {
+          const f = flags[p.team];
+          if (f) {
+            const dx = p.x - f.hx;
+            const dy = p.y - f.hy;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < r2) {
+              const d = Math.sqrt(d2);
+              let nx, ny;
+              if (d > 0.05) {
+                nx = dx / d;
+                ny = dy / d;
+              } else {
+                nx = p.x >= f.hx ? 1 : -1;
+                ny = p.y >= f.hy ? 1 : -1;
+                const nlen = Math.hypot(nx, ny);
+                nx /= nlen;
+                ny /= nlen;
+              }
+              const targetX = mid(TILE + 1, f.hx + nx * r, WORLD_W - TILE - 2);
+              const targetY = mid(TILE + 1, f.hy + ny * r, WORLD_H - TILE - 2);
+              if (!isSolid(targetX, targetY)) {
+                p.x = targetX;
+                p.y = targetY;
+              }
+              const vn = p.vx * nx + p.vy * ny;
+              if (vn < 0) {
+                p.vx = (p.vx - vn * nx) * 0.7;
+                p.vy = (p.vy - vn * ny) * 0.7;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    function getTeamCenter(t, preferSquad) {
+      let sx = 0, sy = 0, cnt = 0;
+      if (preferSquad) {
+        for (let i = 0; i < parts.length; i++) {
+          const p = parts[i];
+          if (p.team === t && p.squad === preferSquad) { sx += p.x; sy += p.y; cnt++; }
+        }
+      }
+      if (cnt === 0) {
+        for (let i = 0; i < parts.length; i++) {
+          const p = parts[i];
+          if (p.team === t) { sx += p.x; sy += p.y; cnt++; }
+        }
+      }
+      if (cnt === 0) {
+        if (isHumanTeam(t)) return [pState[t - 1].wx, pState[t - 1].wy, 0];
+        const m = aiMice[t - 1];
+        return m ? [m.x, m.y, 0] : [pState[0].wx, pState[0].wy, 0];
+      }
+      return [sx / cnt, sy / cnt, cnt];
+    }
+
+    function getTeamMouse(t) {
+      if (isHumanTeam(t)) return [pState[t - 1].wx, pState[t - 1].wy];
+      const m = aiMice[t - 1];
+      return m ? [m.x, m.y] : [pState[0].wx, pState[0].wy];
+    }
+
+    function isNearTeamMouse(t, px, py, rad) {
+      const [tx, ty] = getTeamMouse(t);
+      const dx = px - tx;
+      const dy = py - ty;
+      return (dx * dx + dy * dy) <= rad * rad;
+    }
+
+    function getTeamClumpMediumPoint(t, refX, refY, activeSq) {
+      let teamPts = parts.filter(function (p) { return p.team === t && (!activeSq || p.squad === activeSq); });
+      if (teamPts.length === 0) teamPts = parts.filter(function (p) { return p.team === t; });
+      if (teamPts.length === 0) return [refX, refY, false];
+
+      let best = teamPts[0];
+      let bestNb = -1;
+      const coreR2 = 36 * 36;
+
+      for (let i = 0; i < teamPts.length; i++) {
+        const a = teamPts[i];
+        let nb = 0;
+        for (let j = 0; j < teamPts.length; j++) {
+          const b = teamPts[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          if (dx * dx + dy * dy <= coreR2) nb++;
+        }
+        if (nb > bestNb) { bestNb = nb; best = a; }
+      }
+
+      let sx = 0, sy = 0, cnt = 0;
+      for (let i = 0; i < teamPts.length; i++) {
+        const p = teamPts[i];
+        const dx = p.x - best.x;
+        const dy = p.y - best.y;
+        if (dx * dx + dy * dy <= coreR2) { sx += p.x; sy += p.y; cnt++; }
+      }
+
+      let medX = cnt > 0 ? sx / cnt : best.x;
+      let medY = cnt > 0 ? sy / cnt : best.y;
+      medX += (refX - medX) * 0.55;
+      medY += (refY - medY) * 0.55;
+      return [medX, medY, true];
+    }
+
+    function triggerClumpBurstForTeam(t, ox, oy) {
+      let targetSq = null;
+      if (isHumanTeam(t)) {
+        const ps = pState[t - 1];
+        ps.clumpSpent = true;
+        ps.clumpBurst = 14;
+        ps.burstOx = ox;
+        ps.burstOy = oy;
+        targetSq = hasMultipleDivisionsForTeam(t) ? ps.squad : null;
+        shake = Math.max(shake, t === 1 ? 5 : 3);
+        playBurstExplosion(t === 1 ? 1.0 : 0.85);
+      } else {
+        const m = aiMice[t - 1];
+        if (m) {
+          m.spent = true;
+          m.burst = 14;
+          m.box = ox;
+          m.boy = oy;
+          if (isNearTeamMouse(1, ox, oy, 75)) {
+            shake = Math.max(shake, 3.5);
+            playBurstExplosion(0.75);
+          }
+        }
+      }
+
+      const pcfg = getPace();
+      const ctfS = getCtfScale();
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if ((p.walkback || 0) <= 0 && p.team === t && (targetSq === null || p.squad === targetSq)) {
+          const ang = rnd(Math.PI * 2);
+          const bdx = p.x - ox;
+          const bdy = p.y - oy;
+          const bdist = Math.hypot(bdx, bdy);
+          const dirX = bdist > 0.5 ? bdx / bdist : Math.cos(ang);
+          const dirY = bdist > 0.5 ? bdy / bdist : Math.sin(ang);
+          const blast = (2.1 + rnd(0.8)) * pcfg.burstMult * (isCtf() ? 0.78 * ctfS : 1.0);
+          p.vx = mid(-4.2, dirX * blast, 4.2);
+          p.vy = mid(-4.2, dirY * blast - ((isCtf() || isZeroGMode()) ? 0 : 0.55), 4.2);
+          p.g = false;
+          if (isSolid(p.x, p.y + 0.5)) p.y -= 1.2;
+        }
+      }
+    }
+
+    function findTrailingTeammate(carrier) {
+      const spd = Math.hypot(carrier.vx, carrier.vy);
+      let dirX, dirY;
+      if (spd > 0.12) {
+        dirX = carrier.vx / spd;
+        dirY = carrier.vy / spd;
+      } else {
+        const home = flags[carrier.team];
+        const hdx = home ? home.hx - carrier.x : 0;
+        const hdy = home ? home.hy - carrier.y : 1;
+        const hdist = Math.hypot(hdx, hdy);
+        if (hdist > 1) { dirX = hdx / hdist; dirY = hdy / hdist; }
+        else { dirX = 0; dirY = 1; }
+      }
+
+      let bestMate = null;
+      let bestScore = -9999;
+      for (let i = 0; i < parts.length; i++) {
+        const q = parts[i];
+        if (q !== carrier && q.team === carrier.team && q.ccool <= 0 && (q.walkback || 0) <= 0) {
+          const rx = q.x - carrier.x;
+          const ry = q.y - carrier.y;
+          const dist = Math.hypot(rx, ry);
+          if (dist >= 3.5 && dist <= 15 && !cachedHasWallBetween(carrier.x, carrier.y, q.x, q.y)) {
+            const dot = (rx / dist) * (-dirX) + (ry / dist) * (-dirY);
+            if (dot > 0.15) {
+              const score = dot * 12 - dist * 0.45;
+              if (score > bestScore) { bestScore = score; bestMate = q; }
+            }
+          }
+        }
+      }
+      return bestMate;
+    }
+
+    function tagEnemiesNearCarrier(carrier, flagTeam) {
+      const guardR2 = 22 * 22;
+      let anyTagged = false;
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (p.team !== carrier.team && p.ccool <= 0 && (p.walkback || 0) <= 0 && isActiveDivisionForTeam(p) && isCarryingAnyFlag(p)) {
+          const dx = p.x - carrier.x;
+          const dy = p.y - carrier.y;
+          if (dx * dx + dy * dy <= guardR2 && !cachedHasWallBetween(carrier.x, carrier.y, p.x, p.y)) {
+            startCtfCarrierWalkback(p);
+            markCombat(p.team);
+            markCombat(flagTeam);
+            anyTagged = true;
+            break;
+          }
+        }
+      }
+      if (anyTagged) shake = Math.max(shake, 3.5);
+    }
+
+    function updateCtfFlags() {
+      if (!isCtf()) return;
+      for (let ft = 1; ft <= numTeams; ft++) {
+        const f = flags[ft];
+        if (!f) continue;
+        if (f.passCd > 0) f.passCd -= 1;
+
+        if (f.carrier) {
+          let c = f.carrier;
+          const valid = parts.some(function (p) { return p === c && p.team === c.team && (p.walkback || 0) <= 0; });
+          if (valid) {
+            if ((f.passCd || 0) <= 0) {
+              const mate = findTrailingTeammate(c);
+              if (mate) {
+                f.carrier = mate;
+                f.passCd = 18;
+                c.ccool = 14;
+                spawnCaptureFx(mate.x, mate.y, getActiveTeamCol(c.team));
+                c = mate;
+              }
+            }
+
+            f.x = c.x;
+            f.y = c.y - 4;
+            markCombat(c.team);
+            markCombat(ft);
+            tagEnemiesNearCarrier(c, ft);
+
+            const home = flags[c.team];
+            if (home && !home.carrier) {
+              const hdx = c.x - home.hx;
+              const hdy = c.y - home.hy;
+              if (hdx * hdx + hdy * hdy <= 256) {
+                home.score += 1;
+                returnFlagHome(ft);
+                spawnCaptureFx(home.hx, home.hy, getActiveTeamCol(c.team));
+                playTone(660, 0.14, "square", 0.04);
+                shake = Math.max(shake, 4);
+                markCombat(c.team);
+              }
+            }
+          } else {
+            f.carrier = null;
+          }
+        } else {
+          for (let i = 0; i < parts.length; i++) {
+            const p = parts[i];
+            if ((p.walkback || 0) <= 0) {
+              const dx = p.x - f.x;
+              const dy = p.y - f.y;
+              if (dx * dx + dy * dy <= 64 && !cachedHasWallBetween(p.x, p.y, f.x, f.y)) {
+                if (p.team === ft) {
+                  if (f.x !== f.hx || f.y !== f.hy) {
+                    returnFlagHome(ft);
+                    playTone(392, 0.08, "triangle", 0.03);
+                    markCombat(ft);
+                  }
+                } else {
+                  f.carrier = p;
+                  f.passCd = 14;
+                  playTone(523, 0.10, "triangle", 0.035);
+                  markCombat(p.team);
+                  markCombat(ft);
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    function pickCtfGoalForAi(t, mcx, mcy, role) {
+      const myFlag = flags[t];
+      let allyCarrier = null;
+      let enemyCarrier = null;
+
+      for (let ft = 1; ft <= numTeams; ft++) {
+        const f = flags[ft];
+        if (f && f.carrier) {
+          if (f.carrier.team === t) allyCarrier = f;
+          else if (ft === t) enemyCarrier = f;
+        }
+      }
+
+      if (role === "guard") {
+        if (allyCarrier) return [allyCarrier.x - 10, allyCarrier.y, "escort"];
+        if (enemyCarrier) return [enemyCarrier.x, enemyCarrier.y, "intercept"];
+        if (myFlag && (myFlag.x !== myFlag.hx || myFlag.y !== myFlag.hy)) {
+          return [myFlag.x, myFlag.y, "recover"];
+        }
+        if (myFlag) {
+          const gx = mid(TILE + 6, myFlag.hx + (myFlag.hx < WORLD_W * 0.5 ? 28 : -28), WORLD_W - TILE - 6);
+          const gy = mid(TILE + 6, myFlag.hy + 12, WORLD_H - TILE * 2 - 6);
+          return [gx, gy, "guard"];
+        }
+      }
+
+      for (let ft = 1; ft <= numTeams; ft++) {
+        if (ft !== t && flags[ft] && flags[ft].carrier && flags[ft].carrier.team === t && myFlag) {
+          return [myFlag.hx, myFlag.hy, "score"];
+        }
+      }
+
+      let bestD = 999999;
+      let gx = mcx, gy = mcy;
+      for (let ft = 1; ft <= numTeams; ft++) {
+        if (ft !== t && flags[ft]) {
+          const f = flags[ft];
+          const d = Math.hypot(f.x - mcx, f.y - mcy) + rnd(16);
+          if (d < bestD) { bestD = d; gx = f.x; gy = f.y; }
+        }
+      }
+      return [gx, gy, "steal"];
+    }
+
+    function updateHideAndSeekAiSlot(t, m, slot, mcx, mcy, bounds) {
+      if (hideSeekTimer > 0) {
+        const sp = getSpawnSlots()[(t - 1) % getSpawnSlots().length];
+        slot.x = mid(bounds.minX + 6, sp.x + 12 + Math.cos(frameTick * 0.05 + t) * 10, bounds.maxX - 6);
+        slot.y = mid(bounds.minY + 6, sp.y + Math.sin(frameTick * 0.05 + t) * 10, bounds.maxY - 6);
+        slot.state = "waiting";
+        slot.spottedX = null;
+        slot.spottedY = null;
+        slot.memory = 0;
+        return;
+      }
+
+      const sightRadius = 42;
+      const sightR2 = sightRadius * sightRadius;
+      let spottedSingle = null;
+
+      for (let i = 0; i < parts.length; i++) {
+        const seeker = parts[i];
+        if (!seeker || seeker.team !== t || (seeker.walkback || 0) > 0) continue;
+        for (let j = 0; j < parts.length; j++) {
+          const target = parts[j];
+          if (!target || target.team === t || (target.walkback || 0) > 0) continue;
+          const dx = target.x - seeker.x;
+          const dy = target.y - seeker.y;
+          if (dx * dx + dy * dy <= sightR2 && !cachedHasWallBetween(seeker.x, seeker.y, target.x, target.y)) {
+            spottedSingle = { x: target.x, y: target.y };
+            break;
+          }
+        }
+        if (spottedSingle) break;
+      }
+
+      if (spottedSingle) {
+        slot.spottedX = spottedSingle.x;
+        slot.spottedY = spottedSingle.y;
+        slot.memory = 90;
+        slot.x = mid(bounds.minX + 4, spottedSingle.x, bounds.maxX - 4);
+        slot.y = mid(bounds.minY + 4, spottedSingle.y, bounds.maxY - 4);
+        slot.state = "pursuit";
+      } else if (slot.memory > 0 && slot.spottedX !== null) {
+        slot.memory -= 1;
+        slot.x = mid(bounds.minX + 4, slot.spottedX, bounds.maxX - 4);
+        slot.y = mid(bounds.minY + 4, slot.spottedY, bounds.maxY - 4);
+        slot.state = "assumed-area";
+      } else {
+        slot.spottedX = null;
+        slot.spottedY = null;
+        if (Math.hypot(slot.x - mcx, slot.y - mcy) < 18 || (frameTick % 45) === (t * 7) % 45) {
+          slot.x = mid(bounds.minX + 8, bounds.minX + 8 + rnd(Math.max(16, bounds.maxX - bounds.minX - 16)), bounds.maxX - 8);
+          slot.y = mid(bounds.minY + 8, bounds.minY + 8 + rnd(Math.max(16, bounds.maxY - bounds.minY - 16)), bounds.maxY - 8);
+        }
+        slot.state = "blind-search";
+      }
+    }
+
+    function updateAiStrategy() {
+      const cfg = getDiff();
+      const pcfg = getPace();
+      const ctfS = getCtfScale();
+      const bounds = getArenaBounds();
+
+      for (let t = 1; t <= numTeams; t++) {
+        if (!isAiTeam(t)) continue;
+        const m = aiMice[t - 1];
+        if (!m) continue;
+        if (m.burst > 0) m.burst -= 1;
+
+        let mySx = 0, mySy = 0, myCnt = 0;
+        let d1Sx = 0, d1Sy = 0, d1Cnt = 0;
+        let d2Sx = 0, d2Sy = 0, d2Cnt = 0;
+
+        for (let i = 0; i < parts.length; i++) {
+          const p = parts[i];
+          if (p.team === t) {
+            mySx += p.x; mySy += p.y; myCnt++;
+            if (p.squad === 2) { d2Sx += p.x; d2Sy += p.y; d2Cnt++; }
+            else { d1Sx += p.x; d1Sy += p.y; d1Cnt++; }
+          }
+        }
+
+        if (myCnt > 0) {
+          const mcx = mySx / myCnt;
+          const mcy = mySy / myCnt;
+          const c1x = d1Cnt > 0 ? d1Sx / d1Cnt : mcx;
+          const c1y = d1Cnt > 0 ? d1Sy / d1Cnt : mcy;
+          const c2x = d2Cnt > 0 ? d2Sx / d2Cnt : mcx;
+          const c2y = d2Cnt > 0 ? d2Sy / d2Cnt : mcy;
+          const slot = aiTargets[t - 1];
+          const slot2 = aiDiv2Targets[t - 1];
+
+          if (isHideAndSeek()) {
+            updateHideAndSeekAiSlot(t, m, slot, mcx, mcy, bounds);
+            slot2.x = slot.x;
+            slot2.y = slot.y;
+            slot2.state = slot.state;
+          } else if ((frameTick % cfg.aiInterval) === ((t - 1) % cfg.aiInterval)) {
+            if (isCtf()) {
+              const [gx1, gy1, st1] = pickCtfGoalForAi(t, c1x, c1y, "steal");
+              slot.x = mid(bounds.minX + 4, gx1, bounds.maxX - 4);
+              slot.y = mid(bounds.minY + 4, gy1, bounds.maxY - 4);
+              slot.state = st1;
+
+              if (hasMultipleDivisionsForTeam(t) && d2Cnt > 0) {
+                const [gx2, gy2, st2] = pickCtfGoalForAi(t, c2x, c2y, "guard");
+                slot2.x = mid(bounds.minX + 4, gx2, bounds.maxX - 4);
+                slot2.y = mid(bounds.minY + 4, gy2, bounds.maxY - 4);
+                slot2.state = st2;
+              } else {
+                slot2.x = slot.x; slot2.y = slot.y; slot2.state = slot.state;
+              }
+            } else {
+              let bestScore = -9999;
+              let bestTx = mcx, bestTy = mcy, bestState = "regroup";
+              const teamCounts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 };
+              for (let i = 0; i < parts.length; i++) {
+                const p = parts[i];
+                teamCounts[p.team] = (teamCounts[p.team] || 0) + 1;
+              }
+
+              const enemies = parts.filter(function (e) { return e.team !== t; });
+              const sampleStep = enemies.length > 140 ? Math.ceil(enemies.length / 140) : 1;
+              for (let ei = 0; ei < enemies.length; ei += sampleStep) {
+                const e = enemies[ei];
+                const d = Math.hypot(e.x - mcx, e.y - mcy);
+                let nearE = 0, nearMe = 0;
+                for (let oi = 0; oi < parts.length; oi++) {
+                  const o = parts[oi];
+                  const od2 = (o.x - e.x) * (o.x - e.x) + (o.y - e.y) * (o.y - e.y);
+                  if (od2 < 1296) {
+                    if (o.team === e.team) nearE++;
+                    else if (o.team === t) nearMe++;
+                  }
+                }
+                const sizeBonus = (teamCounts[e.team] || 0) * 0.55;
+                const prio = (e.team === 1 ? 48 : 26) + sizeBonus;
+                const advantage = (nearMe - nearE) * 18;
+                const score = prio + advantage - d * 0.24 + rnd(4);
+
+                if (score > bestScore) {
+                  bestScore = score;
+                  const leadX = e.vx * 12 * cfg.leadMult;
+                  const leadY = e.vy * 8 * cfg.leadMult;
+                  if (nearMe + 2 < nearE && myCnt > 3) {
+                    const dirX = e.x >= mcx ? -18 : 18;
+                    bestTx = mid(bounds.minX + 4, e.x + leadX + dirX, bounds.maxX - 4);
+                    bestTy = mid(bounds.minY + 4, e.y + leadY - 12, bounds.maxY - 4);
+                    bestState = "flank";
+                  } else {
+                    bestTx = mid(bounds.minX + 4, e.x + leadX, bounds.maxX - 4);
+                    bestTy = mid(bounds.minY + 4, e.y + leadY, bounds.maxY - 4);
+                    bestState = "attack";
+                  }
+                }
+              }
+              slot.x = bestTx; slot.y = bestTy; slot.state = bestState;
+              slot2.x = mid(bounds.minX + 4, mcx + (bestTx - mcx) * 0.5, bounds.maxX - 4);
+              slot2.y = mid(bounds.minY + 4, mcy - 10, bounds.maxY - 4);
+              slot2.state = "support";
+            }
+          }
+
+          const distToGoal = Math.hypot(slot.x - mcx, slot.y - mcy);
+          if (m.clumpTimer > 0) {
+            m.clumpTimer -= 1;
+            m.clumping = true;
+          } else {
+            m.clumping = false;
+            if (m.spent) m.spent = false;
+            const wantsClump = !isHideAndSeek() && (slot.state === "flank" || distToGoal > 34) && myCnt >= 4;
+            if (wantsClump && rnd(1) < cfg.clumpChance * 0.65) {
+              m.clumpTimer = cfg.clumpLen;
+              m.clumping = true;
+              m.hold = 0;
+            }
+          }
+
+          const goalX = mid(bounds.minX + 4, slot.x, bounds.maxX - 4);
+          const goalY = mid(bounds.minY + 4, slot.y, bounds.maxY - 4);
+          const errX = goalX - mcx;
+          m.tiltX = mid(-1, errX / 48, 1);
+
+          const stepX = m.tiltX >= 0 ? 10 : -10;
+          const blockedAhead = isSolid(mcx + stepX, mcy) || isSolid(mcx + stepX, mcy - 6);
+          if (!isCtf() && !isZeroGMode() && (mcy - goalY > 12 || blockedAhead) && (frameTick % 12) === (t * 3) % 12) {
+            m.jumpQueue = 4;
+          }
+
+          const ptrLerp = mid(0.05, 0.14 * cfg.pullMult * pcfg.aiMult * ctfS, 0.36);
+          m.x += (goalX - m.x) * ptrLerp;
+          m.y += (goalY - m.y) * ptrLerp;
+
+          if (m.clumping && !m.spent) {
+            m.hold += 1;
+            const [cxM, cyM, ok] = getTeamClumpMediumPoint(t, m.x, m.y, null);
+            const bx = ok ? cxM : m.x;
+            const by = ok ? cyM : m.y;
+            let enemiesNearby = 0;
+            for (let i = 0; i < parts.length; i++) {
+              const e = parts[i];
+              if (e.team !== t && !cachedHasWallBetween(bx, by, e.x, e.y)) {
+                if ((e.x - bx) * (e.x - bx) + (e.y - by) * (e.y - by) < 784) enemiesNearby++;
+              }
+            }
+            const shouldBurst = cfg.allowBurst && (
+              m.hold >= CLUMP_BURST_LIMIT ||
+              (m.hold >= 46 && enemiesNearby >= 4 && rnd(1) < 0.08)
+            );
+            if (shouldBurst) {
+              m.hold = 0;
+              m.clumpTimer = 0;
+              m.clumping = false;
+              triggerClumpBurstForTeam(t, bx, by);
+            }
+          } else if (!m.clumping) {
+            m.hold = Math.max(0, m.hold - 2);
+          }
+        }
+      }
+    }
+
+    function convertBlob(attacker, target, newTeam) {
+      if (isHideAndSeek() && hideSeekTimer > 0) return;
+      const oldTeam = target.team;
+      target.team = newTeam;
+      target.squad = hasMultipleDivisionsForTeam(newTeam) ? (isHumanTeam(newTeam) ? pState[newTeam - 1].squad : 1) : 1;
+      target.cap = 0;
+      target.ccool = isInfection() ? 8 : 16;
+      target.vx = attacker.vx * 0.65 + (rnd(1) - 0.5) * 0.8;
+      target.vy = isZeroGMode() ? (rnd(0.8) - 0.4) : -1.0;
+      markCombat(newTeam);
+      markCombat(oldTeam);
+      if (isHumanTeam(newTeam) || isHumanTeam(oldTeam)) shake = Math.max(shake, 1.5);
+      spawnCaptureFx(target.x, target.y, getActiveTeamCol(newTeam));
+      playTone(isInfection() ? 220 : 340, 0.05, isInfection() ? "sawtooth" : null, 0.025);
+    }
+
+    function isHumanClumpingHeld(pIdx) {
+      if (pIdx === 0 && playerMode === "1p" && mLeft) return true;
+      return isActionHeld(pIdx, "clump");
+    }
+
+    function updatePointer() {
+      prevMLeft = mLeft;
+      prevMRight = mRight;
+
+      const divCnt = mid(1, divisions, 4);
+      const hCount = getHumanCount();
+      const pcfg = getPace();
+      const spd = pcfg.cursorSpd * (isCtf() ? 0.88 : 1.0);
+
+      for (let idx = 0; idx < hCount; idx++) {
+        const ps = pState[idx];
+        if (isActionJustPressed(idx, "divide")) {
+          ps.squad = (ps.squad % divCnt) + 1;
+          shake = Math.max(shake, 1.5);
+          playTone(480 + idx * 35, 0.05, "triangle", 0.028);
+        }
+        if (isActionJustPressed(idx, "jump")) {
+          ps.jumpQueue = 5;
+          shake = Math.max(shake, 2);
+          playTone(540 + idx * 40, 0.06, null, 0.03);
+        } else if (ps.jumpQueue > 0) {
+          ps.jumpQueue -= 1;
+        }
+
+        const tiltDir = getPlayerTiltInput(idx);
+        ps.tiltX += (tiltDir - ps.tiltX) * 0.24;
+        if (Math.abs(tiltDir) > 0.05) {
+          ps.mx = mid(0, ps.mx + tiltDir * spd, LOGICAL_W - 1);
+        }
+        if (idx === 0 && hasMouseMove && playerMode === "1p") {
+          ps.mx = mid(0, mouseScrX, LOGICAL_W - 1);
+          ps.my = mid(0, mouseScrY, LOGICAL_H - 1);
+        }
+        ps.wx = mid(0, ps.mx + ps.camX, WORLD_W - 1);
+        ps.wy = mid(0, ps.my + ps.camY, WORLD_H - 1);
+      }
+
+      camX = pState[0].camX;
+      camY = pState[0].camY;
+    }
+
+    function updatePlayCamera() {
+      const cfg = getDiff();
+      const hCount = getHumanCount();
+      for (let idx = 0; idx < hCount; idx++) {
+        const ps = pState[idx];
+        const [cx, cy] = getTeamCenter(idx + 1, ps.squad);
+        let targetX = cx + ps.tiltX * 24;
+        let targetY = cy;
+        if (playerMode === "1p" && !isCtf() && !isHideAndSeek()) {
+          targetX += (ps.mx - LOGICAL_W * 0.5) * cfg.leadMult * 0.45;
+          targetY += (ps.my - LOGICAL_H * 0.5) * cfg.leadMult * 0.45;
+        }
+        const maxCamX = Math.max(0, WORLD_W - LOGICAL_W);
+        const maxCamY = Math.max(0, WORLD_H - LOGICAL_H);
+        const targetCx = mid(0, targetX - LOGICAL_W * 0.5, maxCamX);
+        const targetCy = mid(0, targetY - LOGICAL_H * 0.5, maxCamY);
+        ps.camX += (targetCx - ps.camX) * 0.12;
+        ps.camY += (targetCy - ps.camY) * 0.12;
+        ps.wx = mid(0, ps.mx + ps.camX, WORLD_W - 1);
+        ps.wy = mid(0, ps.my + ps.camY, WORLD_H - 1);
+      }
+      camX = pState[0].camX;
+      camY = pState[0].camY;
+    }
+
+    function updateEditorCamera() {
+      const ps = pState[0];
+      const maxCamX = Math.max(0, WORLD_W - LOGICAL_W);
+      const maxCamY = Math.max(0, WORLD_H - LOGICAL_H);
+      const targetCx = mid(0, ps.wx - LOGICAL_W * 0.5, maxCamX);
+      const targetCy = mid(0, ps.wy - LOGICAL_H * 0.5, maxCamY);
+      ps.camX += (targetCx - ps.camX) * 0.12;
+      ps.camY += (targetCy - ps.camY) * 0.12;
+      camX = ps.camX;
+      camY = ps.camY;
+      ps.wx = mid(0, ps.mx + ps.camX, WORLD_W - 1);
+      ps.wy = mid(0, ps.my + ps.camY, WORLD_H - 1);
+    }
+
+    function beginCountdownIntoPlay() {
+      startCountdown = START_COUNTDOWN_FRAMES;
+      mode = "play";
+      playTone(440, 0.08, null, 0.035);
+    }
+
+    function startMatch() {
+      applyWorldSize();
+      divisions = getDefaultDivisions();
+      roundsToWin = getRoundsToWin();
+      currentRound = 1;
+      roundWins = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 };
+      genLevel();
+      spawnTeams();
+      if (mapMode === "edit") {
+        startCountdown = 0;
+        mode = "edit";
+      } else {
+        beginCountdownIntoPlay();
+      }
+    }
+
+    function startNextRound() {
+      currentRound += 1;
+      genLevel();
+      spawnTeams();
+      if (mapMode === "edit") {
+        startCountdown = 0;
+        mode = "edit";
+      } else {
+        beginCountdownIntoPlay();
+      }
+    }
+
+    function triggerDrumSpin(d) {
+      drumDir = d;
+      drumSpin = 1.0;
+      playMenuSound(d > 0 ? 460 : 390, 0.055, 0.025, 0.048);
+    }
+
+    function updateMenu() {
+      playTitleThemePulse();
+      if (keysPressed.has("ArrowUp") || keysPressed.has("ArrowDown") || keysPressed.has("KeyW") || keysPressed.has("KeyS")) {
+        menuSel = menuSel === 1 ? 2 : 1;
+        shake = Math.max(shake, 2.5);
+        playMenuSound(330, 0.055, 0.028, 0.045);
+      }
+      const clicked = mLeft && !prevMLeft;
+      if (clicked && hasMouseMove) {
+        if (mouseScrY >= 58 && mouseScrY <= 74) menuSel = 1;
+        else if (mouseScrY >= 78 && mouseScrY <= 94) menuSel = 2;
+      }
+      if (keysPressed.has("Enter") || keysPressed.has("KeyZ") || keysPressed.has("Space") || clicked) {
+        if (menuSel === 1) {
+          shake = Math.max(shake, 4);
+          playMenuSound(523, 0.09, 0.035, 0.055);
+          startMatch();
+        } else {
+          settingsSel = 1;
+          drumSpin = 0;
+          playMenuSound(392, 0.065, 0.03, 0.05);
+          mode = "settings";
+        }
+      }
+    }
+
+    function getSettingOptions(rowIdx) {
+      if (rowIdx === 1) return PLAYER_MODES;
+      if (rowIdx === 2) {
+        const minT = Math.max(1, getHumanCount());
+        const arr = [];
+        for (let t = minT; t <= 8; t++) arr.push(String(t));
+        return arr;
+      }
+      if (rowIdx === 3) return MAP_SIZES;
+      if (rowIdx === 4) return ["1", "2", "3", "4"];
+      if (rowIdx === 5) return ["32", "64", "96", "128", "160", "224", "288", "320"];
+      if (rowIdx === 6) return ["auto", "edit"];
+      if (rowIdx === 7) return GAMEMODES;
+      if (rowIdx === 8) return ["0", "1", "2", "3", "5", "7", "9"];
+      if (rowIdx === 9) return PACES;
+      if (rowIdx === 10) return DIFFICULTIES;
+      if (rowIdx === 11) return GRAPHICS_MODES;
+      if (rowIdx === 12) return ["p1", "p2", "p3", "p4"];
+      return ["back"];
+    }
+
+    function getSettingIndex(rowIdx) {
+      if (rowIdx === 1) return Math.max(0, PLAYER_MODES.indexOf(playerMode));
+      if (rowIdx === 2) {
+        const minT = Math.max(1, getHumanCount());
+        return Math.max(0, Math.min(8 - minT, numTeams - minT));
+      }
+      if (rowIdx === 3) return Math.max(0, MAP_SIZES.indexOf(mapSize));
+      if (rowIdx === 4) return Math.max(0, Math.min(3, divisions - 1));
+      if (rowIdx === 5) {
+        const opts = getSettingOptions(5);
+        let best = 0, bestDiff = 9999;
+        for (let i = 0; i < opts.length; i++) {
+          const d = Math.abs(Number(opts[i]) - totalParts);
+          if (d < bestDiff) { bestDiff = d; best = i; }
+        }
+        return best;
+      }
+      if (rowIdx === 6) return mapMode === "edit" ? 1 : 0;
+      if (rowIdx === 7) return Math.max(0, GAMEMODES.indexOf(gamemode));
+      if (rowIdx === 8) {
+        const opts = getSettingOptions(8);
+        let best = 0, bestDiff = 9999;
+        for (let i = 0; i < opts.length; i++) {
+          const d = Math.abs(Number(opts[i]) - totalRounds);
+          if (d < bestDiff) { bestDiff = d; best = i; }
+        }
+        return best;
+      }
+      if (rowIdx === 9) return Math.max(0, PACES.indexOf(pace));
+      if (rowIdx === 10) return Math.max(0, DIFFICULTIES.indexOf(difficulty));
+      if (rowIdx === 11) return Math.max(0, GRAPHICS_MODES.indexOf(graphicsMode));
+      if (rowIdx === 12) return remapPlayerIdx;
+      return 0;
+    }
+
+    function applySettingValue(rowIdx, valStr) {
+      if (rowIdx === 1) {
+        playerMode = PLAYER_MODES.includes(valStr) ? valStr : "1p";
+        const minT = Math.max(1, getHumanCount());
+        if (numTeams < minT) numTeams = minT;
+        totalParts = getRecommendedTotalParts();
+      } else if (rowIdx === 2) {
+        const minT = Math.max(1, getHumanCount());
+        numTeams = mid(minT, Number(valStr) || minT, 8);
+        totalParts = getRecommendedTotalParts();
+      } else if (rowIdx === 3) {
+        mapSize = MAP_SIZES.includes(valStr) ? valStr : "standard";
+        totalParts = getRecommendedTotalParts();
+        genLevel();
+      } else if (rowIdx === 4) {
+        divisions = mid(1, Number(valStr) || 1, 4);
+      } else if (rowIdx === 5) {
+        totalParts = mid(24, Number(valStr) || 96, 320);
+      } else if (rowIdx === 6) {
+        mapMode = valStr === "edit" ? "edit" : "auto";
+        genLevel();
+      } else if (rowIdx === 7) {
+        gamemode = GAMEMODES.includes(valStr) ? valStr : "normal";
+        divisions = getDefaultDivisions();
+        totalParts = getRecommendedTotalParts();
+        genLevel();
+      } else if (rowIdx === 8) {
+        totalRounds = mid(0, Number(valStr) || 0, 9);
+        roundsToWin = getRoundsToWin();
+      } else if (rowIdx === 9) {
+        pace = PACES.includes(valStr) ? valStr : "normal";
+      } else if (rowIdx === 10) {
+        difficulty = DIFFICULTIES.includes(valStr) ? valStr : "normal";
+      } else if (rowIdx === 11) {
+        graphicsMode = GRAPHICS_MODES.includes(valStr) ? valStr : "modern";
+        titleStepIdx = 0;
+        syncCanvasResolution();
+      } else if (rowIdx === 12) {
+        remapPlayerIdx = mid(0, Number(valStr.replace("p", "")) - 1, 3);
+      }
+    }
+
+    function updateSettings() {
+      playTitleThemePulse();
+      const totalRows = 13;
+      if (drumSpin > 0) drumSpin = Math.max(0, drumSpin - 0.14);
+
+      if (keysPressed.has("ArrowUp") || keysPressed.has("KeyW")) {
+        settingsSel = ((settingsSel - 2 + totalRows) % totalRows) + 1;
+        drumSpin = 0;
+        playMenuSound(320, 0.045, 0.022, 0.042);
+      } else if (keysPressed.has("ArrowDown") || keysPressed.has("KeyS")) {
+        settingsSel = (settingsSel % totalRows) + 1;
+        drumSpin = 0;
+        playMenuSound(320, 0.045, 0.022, 0.042);
+      }
+
+      const clicked = mLeft && !prevMLeft;
+      if (clicked && hasMouseMove) {
+        for (let i = 1; i <= totalRows; i++) {
+          const ry = 10 + (i - 1) * 8.4;
+          if (mouseScrY >= ry - 4 && mouseScrY <= ry + 6.0) {
+            settingsSel = i;
+            break;
+          }
+        }
+      }
+
+      let dir = 0;
+      if (keysPressed.has("ArrowLeft") || keysPressed.has("KeyA")) dir = -1;
+      if (keysPressed.has("ArrowRight") || keysPressed.has("KeyD")) dir = 1;
+      if (clicked && settingsSel < totalRows) dir = 1;
+
+      if (settingsSel === 12 && (keysPressed.has("Enter") || keysPressed.has("Space"))) {
+        remapRowSel = 1;
+        listeningBinding = null;
+        mode = "remap";
+        playMenuSound(440, 0.06, 0.028, 0.045);
+      } else if (settingsSel < totalRows && dir !== 0) {
+        const opts = getSettingOptions(settingsSel);
+        const curIdx = getSettingIndex(settingsSel);
+        const nextIdx = (curIdx + dir + opts.length) % opts.length;
+        applySettingValue(settingsSel, opts[nextIdx]);
+        triggerDrumSpin(dir);
+      } else if (settingsSel === totalRows && (dir !== 0 || keysPressed.has("Enter") || keysPressed.has("Space") || clicked)) {
+        playMenuSound(290, 0.05, 0.024, 0.04);
+        mode = "menu";
+      } else if (keysPressed.has("Escape")) {
+        playMenuSound(290, 0.05, 0.024, 0.04);
+        mode = "menu";
+      }
+    }
+
+    function updateRemapScreen() {
+      playTitleThemePulse();
+      if (listeningBinding) {
+        for (const code of keysPressed) {
+          if (code === "Escape") {
+            listeningBinding = null;
+            playMenuSound(260, 0.05, 0.022, 0.04);
+            return;
+          }
+          playerBindings[listeningBinding.pIdx][listeningBinding.action].keys = [code];
+          listeningBinding = null;
+          shake = Math.max(shake, 2);
+          playMenuSound(540, 0.07, 0.03, 0.045);
+          return;
+        }
+        const pads = navigator.getGamepads ? navigator.getGamepads() : null;
+        for (let pi = 0; pi < (pads ? pads.length : 0); pi++) {
+          const pad = pads[pi];
+          if (!pad || !pad.buttons) continue;
+          for (let bi = 0; bi < pad.buttons.length; bi++) {
+            const pressed = !!pad.buttons[bi].pressed;
+            const prev = !!(listeningBinding.baseline && listeningBinding.baseline[pi] && listeningBinding.baseline[pi][bi]);
+            if (pressed && !prev) {
+              playerBindings[listeningBinding.pIdx][listeningBinding.action].buttons = [bi];
+              listeningBinding = null;
+              shake = Math.max(shake, 2);
+              playMenuSound(580, 0.07, 0.03, 0.045);
+              return;
+            }
+          }
+        }
+        return;
+      }
+
+      const totalRows = 7;
+      if (keysPressed.has("ArrowUp") || keysPressed.has("KeyW")) {
+        remapRowSel = ((remapRowSel - 2 + totalRows) % totalRows) + 1;
+        shake = Math.max(shake, 1.5);
+        playMenuSound(320, 0.045, 0.022, 0.042);
+      } else if (keysPressed.has("ArrowDown") || keysPressed.has("KeyS")) {
+        remapRowSel = (remapRowSel % totalRows) + 1;
+        shake = Math.max(shake, 1.5);
+        playMenuSound(320, 0.045, 0.022, 0.042);
+      }
+
+      const clicked = mLeft && !prevMLeft;
+      if (keysPressed.has("Escape")) {
+        mode = "settings";
+        playMenuSound(290, 0.05, 0.024, 0.04);
+        return;
+      }
+
+      if (keysPressed.has("Enter") || keysPressed.has("Space") || clicked) {
+        if (remapRowSel >= 1 && remapRowSel <= 5) {
+          const act = REBIND_ACTIONS[remapRowSel - 1];
+          const pads = navigator.getGamepads ? navigator.getGamepads() : null;
+          const snap = [];
+          if (pads) {
+            for (let pi = 0; pi < pads.length; pi++) {
+              snap[pi] = pads[pi] && pads[pi].buttons ? pads[pi].buttons.map(function (b) { return !!b.pressed; }) : [];
+            }
+          }
+          listeningBinding = { pIdx: remapPlayerIdx, action: act, baseline: snap };
+          playMenuSound(440, 0.06, 0.025, 0.04);
+        } else if (remapRowSel === 6) {
+          playerBindings[remapPlayerIdx] = makeDefaultPlayerBinding(remapPlayerIdx);
+          shake = Math.max(shake, 2.5);
+          playMenuSound(360, 0.06, 0.025, 0.04);
+        } else if (remapRowSel === 7) {
+          mode = "settings";
+          playMenuSound(290, 0.05, 0.024, 0.04);
+        }
+      }
+    }
+
+    function updateEditor() {
+      updatePointer();
+      updateEditorCamera();
+      updateFxParts();
+      const ps = pState[0];
+      const tx = Math.floor(ps.wx / TILE);
+      const ty = Math.floor(ps.wy / TILE);
+      const inside = tx > 0 && tx < COLS - 1 && ty > 0 && ty < ROWS - 2;
+      if (inside) {
+        if (mLeft || keysDown.has("KeyZ")) {
+          if (map[ty][tx] === 0) {
+            map[ty][tx] = 1;
+            shake = Math.max(shake, 1.5);
+            spawnTileFx(tx, ty);
+          }
+        } else if (mRight || keysDown.has("KeyC")) {
+          map[ty][tx] = 0;
+        }
+      }
+      if (keysPressed.has("Space") || keysPressed.has("Enter")) {
+        spawnTeams();
+        beginCountdownIntoPlay();
+      }
+    }
+
+    function updateSuddenDeath() {
+      if (!isSuddenDeath()) return;
+      const maxInsetX = Math.max(24, WORLD_W * 0.36);
+      if (arenaShrinkInset < maxInsetX) {
+        arenaShrinkInset = Math.min(maxInsetX, arenaShrinkInset + 0.065 * (getPace().spdMult || 1));
+      }
+      const b = getArenaBounds();
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i];
+        if (!p) continue;
+        const outside = p.x < b.minX || p.x > b.maxX || p.y < b.minY || p.y > b.maxY;
+        if (outside) {
+          p.hazard = (p.hazard || 0) + 1;
+          p.vx *= 0.25;
+          p.vy *= 0.25;
+          if (p.hazard >= 28) {
+            spawnCaptureFx(p.x, p.y, getActiveTeamCol(p.team) || getActivePalette()[2]);
+            parts.splice(i, 1);
+          }
+        } else if ((p.hazard || 0) > 0) {
+          p.hazard = Math.max(0, p.hazard - 2);
+        }
+      }
+    }
+
+    function updateParticles() {
+      frameTick += 1;
+      if (startCountdown > 0) {
+        const prevSec = Math.ceil(startCountdown / 60);
+        startCountdown -= 1;
+        const nextSec = Math.ceil(startCountdown / 60);
+        if (startCountdown > 0 && nextSec < prevSec) {
+          playTone(440 + (3 - nextSec) * 90, 0.06, null, 0.03);
+        } else if (startCountdown === 0) {
+          shake = Math.max(shake, 3);
+          playTone(660, 0.10, null, 0.04);
+        }
+        updateFxParts();
+        return;
+      }
+
+      if (hideSeekTimer > 0) {
+        hideSeekTimer -= 1;
+        if (hideSeekTimer === 0) {
+          shake = Math.max(shake, 3);
+          playTone(587, 0.10, "sawtooth", 0.035);
+        }
+      }
+
+      wallQueryCache.clear();
+      updateAiStrategy();
+      updateFxParts();
+      updateSuddenDeath();
+      rebuildSpatialGrid();
+
+      const hCount = getHumanCount();
+      for (let idx = 0; idx < hCount; idx++) {
+        if (pState[idx].clumpBurst > 0) pState[idx].clumpBurst -= 1;
+      }
+
+      const cfg = getDiff();
+      const pcfg = getPace();
+      let nearMotionEnergy = 0;
+      const nearR2 = NEAR_WATER_RAD * NEAR_WATER_RAD;
+
+      const humanClumpCenter = [null, null, null, null];
+      for (let idx = 0; idx < hCount; idx++) {
+        const ps = pState[idx];
+        const held = isHumanClumpingHeld(idx);
+        if (!held) {
+          ps.clumpSpent = false;
+          ps.clumpHold = Math.max(0, ps.clumpHold - 2);
+        } else if (!ps.clumpSpent) {
+          ps.clumpHold += 1;
+          if (ps.clumpHold >= CLUMP_BURST_LIMIT) {
+            const [cxP, cyP, ok] = getTeamClumpMediumPoint(idx + 1, ps.wx, ps.wy, ps.squad);
+            ps.clumpHold = 0;
+            triggerClumpBurstForTeam(idx + 1, ok ? cxP : ps.wx, ok ? cyP : ps.wy);
+          }
+        }
+        if (held && !ps.clumpSpent) {
+          humanClumpCenter[idx] = getTeamClumpMediumPoint(idx + 1, ps.wx, ps.wy, ps.squad);
+        }
+      }
+
+      const maxD = 14;
+      const maxD2 = maxD * maxD;
+      const cohD = 11;
+      const repD = 9.5;
+      const repD2 = repD * repD;
+      const capD = isInfection() ? 13.0 : 11.5;
+      const capD2 = capD * capD;
+
+      const ctfMode = isCtf();
+      const infectMode = isInfection();
+      const ctfS = getCtfScale();
+      const useGrav = !isZeroGMode() && !ctfMode;
+      const isSticky = gamemode === "sticky" || isSuddenDeath();
+      const isIce = gamemode === "iceboat";
+      const allowWallStack = useGrav && !isSticky;
+
+      const curGrav = useGrav ? GRAV : 0;
+      const tiltAccelBase = (isIce ? 0.34 : (!useGrav ? 0.22 : 0.21)) * pcfg.pullMult * ctfS;
+      const aiTiltAccelBase = (isIce ? 0.28 : 0.18) * cfg.pullMult * pcfg.aiMult * ctfS;
+      const dampAdjEff = pcfg.dampAdj - (ctfMode ? 0.02 : 0);
+      const dampX = mid(0.82, (isIce ? 0.992 : 0.935) + dampAdjEff, 0.996);
+      const dampY = mid(0.80, (isIce ? 0.992 : (useGrav ? 0.975 : 0.92)) + dampAdjEff, 0.996);
+      const maxSpd = (isIce ? 5.2 : 3.4) * pcfg.spdMult * (ctfMode ? 0.78 * ctfS : 1.0);
+
+      for (let i = 0; i < parts.length; i++) {
+        const a = parts[i];
+        if (!a) continue;
+        if (a.jcd > 0) a.jcd -= 1;
+        if (a.ccool > 0) a.ccool -= 1;
+        if (a.cap > 0) a.cap = Math.max(0, a.cap - 0.006);
+
+        let ax = a.x, ay = a.y;
+        const ateam = a.team;
+        const inWalkback = (a.walkback || 0) > 0;
+        let teamClumping = false;
+        let teamTiltX = 0;
+        let teamJumpQueued = false;
+        let teamMx = pState[0].wx, teamMy = pState[0].wy;
+        let tClumpX = 0, tClumpY = 0, tHasClump = false;
+        let squadSelected = true;
+
+        if (!inWalkback) {
+          if (isHumanTeam(ateam)) {
+            const hIdx = ateam - 1;
+            const ps = pState[hIdx];
+            squadSelected = !hasMultipleDivisionsForTeam(ateam) || (a.squad === ps.squad);
+            const cInfo = humanClumpCenter[hIdx];
+            teamClumping = !!cInfo && squadSelected;
+            teamTiltX = squadSelected ? ps.tiltX : ps.tiltX * 0.35;
+            teamJumpQueued = squadSelected && ps.jumpQueue > 0;
+            teamMx = ps.wx;
+            teamMy = ps.wy;
+            if (teamClumping && cInfo) {
+              tClumpX = cInfo[0];
+              tClumpY = cInfo[1];
+              tHasClump = cInfo[2];
+            }
+          } else {
+            const m = aiMice[ateam - 1];
+            if (m) {
+              teamClumping = m.clumping && !m.spent;
+              teamTiltX = m.tiltX || 0;
+              teamJumpQueued = (m.jumpQueue || 0) > 0;
+              if (a.squad === 2 && hasMultipleDivisionsForTeam(ateam) && aiDiv2Targets[ateam - 1]) {
+                teamMx = aiDiv2Targets[ateam - 1].x;
+                teamMy = aiDiv2Targets[ateam - 1].y;
+              } else {
+                teamMx = m.x; teamMy = m.y;
+              }
+              if (teamClumping) {
+                [tClumpX, tClumpY, tHasClump] = getTeamClumpMediumPoint(ateam, m.x, m.y, a.squad);
+              }
+            }
+          }
+        }
+
+        const pClump = teamClumping && tHasClump;
+        const sepD = teamClumping ? 2.5 : 7.5;
+        let fx = 0;
+        let fy = inWalkback ? 0 : curGrav;
+
+        if (!inWalkback) {
+          const accelScale = isAiTeam(ateam) ? aiTiltAccelBase : (teamClumping ? tiltAccelBase * 0.65 : tiltAccelBase);
+          fx += teamTiltX * accelScale;
+
+          if (!useGrav) {
+            const dy = teamMy - ay;
+            if (Math.abs(dy) > 4) {
+              fy += mid(-0.14, dy * 0.004, 0.14) * pcfg.pullMult;
+            }
+          }
+
+          if (pClump) {
+            const cdx = tClumpX - ax;
+            const cdy = tClumpY - ay;
+            const cdist = Math.hypot(cdx, cdy);
+            if (cdist > 1.2) {
+              const cinv = 1 / cdist;
+              const cpull = Math.min(0.42, (0.20 + cdist * 0.004) * (ctfMode ? 0.82 : 1.0));
+              fx += cdx * cinv * cpull;
+              const cvpull = cdy * cinv * cpull;
+              if (cvpull > 0) fy += cvpull * 1.0;
+              else if (!useGrav) fy += cvpull * 0.45;
+            }
+          }
+        }
+
+        const wallDir = !inWalkback && allowWallStack ? getAdjacentWallDir(ax, ay) : 0;
+        let stackSupport = 0;
+        if (wallDir !== 0) {
+          stackSupport = fastCountWallSupportBelow(i, ax, ay, ateam, wallDir);
+          if (stackSupport > 0) {
+            const pileFactor = Math.max(0, 1 - stackSupport / 7.5);
+            const squeezeLift = (0.042 + (pClump ? 0.025 : 0.012)) * pileFactor;
+            fy -= squeezeLift;
+            fx += wallDir * 0.03 * pileFactor;
+          }
+        }
+
+        const doEnemy = !inWalkback && ((isAiTeam(ateam) && cfg.aiEveryTick) || (((frameTick + i) % 2) === 0));
+        let isNearCursor = false;
+        if (isHumanTeam(ateam)) {
+          const cdx2 = teamMx - ax;
+          const cdy2 = teamMy - ay;
+          if (cdx2 * cdx2 + cdy2 * cdy2 <= nearR2) isNearCursor = true;
+        }
+
+        if (!inWalkback) {
+          const baseCx = Math.floor(ax / GRID_CELL);
+          const baseCy = Math.floor(ay / GRID_CELL);
+
+          for (let cy = baseCy - 1; cy <= baseCy + 1; cy++) {
+            for (let cx = baseCx - 1; cx <= baseCx + 1; cx++) {
+              const bucket = spatialGrid.get(getCellKey(cx, cy));
+              if (!bucket) continue;
+
+              for (let bIdx = 0; bIdx < bucket.length; bIdx++) {
+                const j = bucket[bIdx];
+                if (i === j) continue;
+                const b = parts[j];
+                if (!b) continue;
+
+                const rx = b.x - ax;
+                if (Math.abs(rx) < maxD) {
+                  const ry = b.y - ay;
+                  if (Math.abs(ry) < maxD) {
+                    const d2 = rx * rx + ry * ry;
+                    if (d2 < maxD2) {
+                      if (ateam === b.team) {
+                        if (d2 > 0.0625) {
+                          const d = Math.sqrt(d2);
+                          const inv = 1 / d;
+                          if (d < sepD) {
+                            const push = (pClump ? 0.015 : 0.16) * (1 - d / sepD) * (ctfMode ? 0.8 : 1.0);
+                            const yPush = (wallDir !== 0 && ry > 0.5) ? push * 0.42 : push * 0.8;
+                            fx -= rx * inv * push;
+                            fy -= ry * inv * yPush;
+                          } else if (!pClump && d > cohD) {
+                            fx += rx * inv * 0.015;
+                            fy += ry * inv * 0.015;
+                          }
+                        }
+                      } else if (b.team !== ateam && b.ccool <= 0 && (b.walkback || 0) <= 0 && !cachedHasWallBetween(ax, ay, b.x, b.y)) {
+                        if (!ctfMode && d2 < capD2 && doEnemy && (!isHideAndSeek() || hideSeekTimer <= 0)) {
+                          const midX = (ax + b.x) * 0.5;
+                          const midY = (ay + b.y) * 0.5;
+                          const [atkAllies, defAllies] = fastCountLocalPressure(midX, midY, ateam, b.team, 16);
+                          const netAdvantage = mid(-4, atkAllies - defAllies, 5);
+
+                          let pressure = (infectMode ? 0.24 : 0.06) + netAdvantage * (infectMode ? 0.06 : 0.045);
+                          const spdMag = Math.hypot(a.vx, a.vy);
+                          pressure += Math.min(0.08, spdMag * 0.025);
+
+                          const nearAtkMouse = isNearTeamMouse(ateam, midX, midY, CURSOR_CONV_RAD);
+                          const nearDefMouse = isNearTeamMouse(b.team, midX, midY, CURSOR_CONV_RAD);
+
+                          if (isHumanTeam(ateam)) {
+                            pressure *= teamClumping ? 1.55 : 1.15;
+                            if (nearAtkMouse) pressure *= teamClumping ? 1.45 : 1.25;
+                          } else {
+                            pressure *= ((b.team === 1 && teamClumping) ? 0.75 : 1.05) * cfg.convMult;
+                            if (nearAtkMouse || nearDefMouse) pressure *= 0.85 + cfg.mouseMult * 0.25;
+                          }
+                          if (nearDefMouse && !nearAtkMouse) pressure *= 0.75;
+
+                          if (pressure > 0.01) {
+                            b.cap += pressure;
+                            if (b.cap >= 1.0) convertBlob(a, b, ateam);
+                          } else {
+                            b.cap = Math.max(0, b.cap - 0.02);
+                          }
+                        }
+
+                        if (doEnemy && d2 < repD2 && d2 > 0.0625) {
+                          const d = Math.sqrt(d2);
+                          const rep = (pClump ? 0.14 : 0.24) * (1 - d / repD) * (ctfMode ? 0.8 : 1.0) * (infectMode ? 0.45 : 1.0);
+                          const inv = 1 / d;
+                          fx -= rx * inv * rep;
+                          fy -= ry * inv * rep;
+
+                          if (ctfMode && d < 6.5 && flags[b.team] && flags[b.team].carrier === a) {
+                            flags[b.team].carrier = null;
+                            a.ccool = 20;
+                          }
+                          if (isNearCursor) {
+                            markCombat(ateam);
+                            markCombat(b.team);
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        if (!inWalkback) {
+          let nvx = mid(-maxSpd, (a.vx + fx) * dampX, maxSpd);
+          let nvy = mid(-maxSpd, (a.vy + fy) * dampY, maxSpd);
+
+          const canStackHop = wallDir !== 0 && stackSupport >= 2;
+          if (!teamClumping && useGrav && (a.g || canStackHop) && a.jcd <= 0 && teamJumpQueued) {
+            const stackScale = a.g ? 1.0 : 0.75;
+            nvy = -(Math.abs(JUMP_VEL) * stackScale) + rnd(0.16) - 0.08;
+            a.g = false;
+            a.jcd = 12;
+            nearMotionEnergy += 1.4;
+          } else if (!teamClumping && !useGrav && a.jcd <= 0 && teamJumpQueued) {
+            nvy = -1.15 + rnd(0.14) - 0.07;
+            a.jcd = 12;
+          }
+
+          a.vx = nvx;
+          a.vy = nvy;
+
+          let hitWall = false;
+          const nxPos = ax + a.vx;
+          if (!isSolid(nxPos, ay)) {
+            ax = nxPos;
+          } else {
+            hitWall = true;
+            a.vx = isSticky ? 0 : a.vx * (isIce ? -0.6 : -0.3);
+          }
+
+          const nyPos = ay + a.vy;
+          if (!isSolid(ax, nyPos)) {
+            ay = nyPos;
+            a.g = false;
+          } else {
+            hitWall = true;
+            if (isSticky) {
+              a.vy = 0;
+              a.g = true;
+            } else {
+              if (a.vy > 0) {
+                a.g = true;
+                ay = Math.floor(nyPos / TILE) * TILE - 0.1;
+              }
+              a.vy = 0;
+              a.vx *= isIce ? 0.985 : 0.82;
+            }
+          }
+
+          if (isSticky && hitWall) {
+            a.vx *= 0.22;
+            a.vy *= 0.22;
+          }
+
+          a.x = mid(TILE, ax, WORLD_W - TILE - 1);
+          a.y = mid(TILE, ay, WORLD_H - TILE - 1);
+
+          const spdMag = Math.abs(a.vx) + Math.abs(a.vy);
+          if (spdMag > 0.65 || teamClumping) nearMotionEnergy += spdMag * 0.45 + (teamClumping ? 0.25 : 0);
+        }
+      }
+
+      for (let k = 0; k < aiMice.length; k++) {
+        if (aiMice[k].jumpQueue > 0) aiMice[k].jumpQueue -= 1;
+      }
+
+      updateCtfWalkbacks();
+      constrainCtfFlagZones();
+      updateCtfFlags();
+
+      if (nearMotionEnergy > 0.65) {
+        playWaterMotion(nearMotionEnergy * 0.35);
+      }
+
+      checkCowardRespawns();
+      checkTeamStatus();
+    }
+
+    function updatePlay() {
+      updatePointer();
+      updateElimBanners();
+      if (winFreeze > 0) {
+        winFreeze -= 1;
+        if (winFreeze === 0) {
+          mode = "win";
+          winGradProg = 0;
+        }
+        return;
+      }
+      if (startCountdown <= 0) {
+        updatePlayCamera();
+      }
+      updateParticles();
+    }
+
+    function updateMiniwin() {
+      frameTick += 1;
+      updatePointer();
+      updateElimBanners();
+      miniwinTimer -= 1;
+      if (miniwinTimer <= 0 || (miniwinTimer < 85 && (mLeft && !prevMLeft || keysPressed.has("Space") || keysPressed.has("Enter")))) {
+        startNextRound();
+      }
+    }
+
+    function updateWin() {
+      frameTick += 1;
+      updatePointer();
+      updateElimBanners();
+      if (winGradProg < 1) winGradProg = Math.min(1, winGradProg + 0.035);
+      if (winGradProg >= 0.65 && ((mLeft && !prevMLeft) || keysPressed.has("KeyZ") || keysPressed.has("KeyC") || keysPressed.has("Enter"))) {
+        mode = "menu";
+      }
+    }
+
+    function snapAtariX(x) {
+      const step = LOGICAL_W / ATARI_GRID_W;
+      return Math.floor(x / step) * step;
+    }
+
+    function snapAtariY(y) {
+      const step = LOGICAL_H / ATARI_GRID_H;
+      return Math.floor(y / step) * step;
+    }
+
+    function drawCircle(x, y, r, fill, stroke = null, lineW = 0.7) {
+      if (isAtari()) {
+        const wStep = LOGICAL_W / ATARI_GRID_W;
+        const hStep = LOGICAL_H / ATARI_GRID_H;
+        const px = snapAtariX(x);
+        const py = snapAtariY(y);
+        const pw = Math.max(wStep, Math.ceil((r * 2) / wStep) * wStep);
+        const ph = Math.max(hStep, Math.ceil((r * 2) / hStep) * hStep);
+        const ox = px - pw * 0.5 + wStep * 0.5;
+        const oy = py - ph * 0.5 + hStep * 0.5;
+        if (stroke) {
+          ctx.fillStyle = stroke;
+          ctx.fillRect(ox - 0.9, oy - 0.9, pw + 1.8, ph + 1.8);
+        }
+        if (fill) {
+          ctx.fillStyle = fill;
+          ctx.fillRect(ox, oy, pw, ph);
+        }
+        return;
+      }
+
+      if (isRealistic()) {
+        if (fill) {
+          ctx.beginPath();
+          ctx.arc(x + 0.9, y + 1.2, r * 1.05, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(2, 6, 14, 0.55)";
+          ctx.fill();
+
+          const g = ctx.createRadialGradient(x - r * 0.38, y - r * 0.42, r * 0.1, x, y, r * 1.15);
+          g.addColorStop(0, "#ffffff");
+          g.addColorStop(0.28, fill);
+          g.addColorStop(0.85, fill);
+          g.addColorStop(1, "rgba(6, 12, 24, 0.85)");
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fillStyle = g;
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(x - r * 0.34, y - r * 0.36, Math.max(0.45, r * 0.24), 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+          ctx.fill();
+        }
+        return;
+      }
+
+      if (isN64()) {
+        if (stroke) {
+          ctx.beginPath();
+          ctx.arc(x + 0.55, y + 0.65, r + 0.25, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(8, 11, 24, 0.55)";
+          ctx.fill();
+        }
+        if (fill) {
+          const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.38, r * 0.12, x, y, r * 1.15);
+          g.addColorStop(0, "rgba(255, 255, 255, 0.55)");
+          g.addColorStop(0.45, fill);
+          g.addColorStop(1, "rgba(10, 14, 30, 0.68)");
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fillStyle = g;
+          ctx.fill();
+        }
+        return;
+      }
+
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW; ctx.stroke(); }
+    }
+
+    function drawRing(x, y, r, color, lineW = 0.75) {
+      if (isAtari()) {
+        const wStep = LOGICAL_W / ATARI_GRID_W;
+        const hStep = LOGICAL_H / ATARI_GRID_H;
+        const cx = snapAtariX(x) + wStep * 0.5;
+        const cy = snapAtariY(y) + hStep * 0.5;
+        const segs = Math.max(12, Math.round((Math.PI * 2 * r) / Math.max(wStep, hStep)));
+        ctx.fillStyle = color;
+        for (let s = 0; s < segs; s++) {
+          const ang = (s / segs) * Math.PI * 2;
+          const bx = snapAtariX(cx + Math.cos(ang) * r);
+          const by = snapAtariY(cy + Math.sin(ang) * r);
+          ctx.fillRect(bx, by, wStep, hStep);
+        }
+        return;
+      }
+      drawCircle(x, y, r, null, color, lineW);
+    }
+
+    function drawText(txt, x, y, color, size = 6, align = "left") {
+      const pal = getActivePalette();
+      ctx.fillStyle = color || pal[12];
+      const fSize = isAtari() ? Math.max(5.5, size * 0.95) : size;
+      ctx.font = `bold ${fSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+      ctx.textAlign = align;
+      ctx.textBaseline = "top";
+      const tx = isAtari() ? snapAtariX(x) : x;
+      const ty = isAtari() ? snapAtariY(y) : y;
+      if (isN64() || isRealistic()) {
+        ctx.fillStyle = "rgba(4, 7, 16, 0.78)";
+        ctx.fillText(txt, tx + 0.75, ty + 0.75);
+        ctx.fillStyle = color || pal[12];
+      }
+      ctx.fillText(txt, tx, ty);
+    }
+
+    function drawDetailedWater(ox, oy) {
+      const pal = getActivePalette();
+      if (isAtari()) {
+        ctx.fillStyle = pal[1];
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        const hStep = LOGICAL_H / ATARI_GRID_H;
+        ctx.fillStyle = "#26389c";
+        for (let r = 2; r < ATARI_GRID_H; r += 4) {
+          const shift = Math.floor(Math.sin(frameTick * 0.08 + r) * 2) * (LOGICAL_W / ATARI_GRID_W);
+          for (let c = 1; c < ATARI_GRID_W; c += 6) {
+            ctx.fillRect(c * (LOGICAL_W / ATARI_GRID_W) + shift, r * hStep, (LOGICAL_W / ATARI_GRID_W) * 2, hStep * 0.5);
+          }
+        }
+        return;
+      }
+
+      if (isCartoony()) {
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        skyGrad.addColorStop(0, "#c8ecf7");
+        skyGrad.addColorStop(0.65, "#e5f4ea");
+        skyGrad.addColorStop(1, "#d5ead6");
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.58)";
+        for (let i = 0; i < 4; i++) {
+          const cloudX = ((i * 75 - (ox * 0.25) % 300) + 300) % 300 - 30;
+          const cloudY = 18 + (i % 2) * 14 - ((oy * 0.15) % 20);
+          ctx.beginPath();
+          ctx.arc(cloudX, cloudY, 12, 0, Math.PI * 2);
+          ctx.arc(cloudX + 10, cloudY - 3, 14, 0, Math.PI * 2);
+          ctx.arc(cloudX + 21, cloudY + 1, 10, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = "rgba(162, 184, 176, 0.36)";
+        const ridgeBase = LOGICAL_H - 20 - ((oy * 0.3) % 28);
+        ctx.beginPath();
+        ctx.moveTo(0, LOGICAL_H);
+        for (let sx = 0; sx <= LOGICAL_W + 16; sx += 16) {
+          const ry = ridgeBase + Math.sin((sx + ox * 0.3) * 0.025) * 7;
+          ctx.lineTo(sx, ry);
+        }
+        ctx.lineTo(LOGICAL_W, LOGICAL_H);
+        ctx.closePath();
+        ctx.fill();
+        return;
+      }
+
+      if (isRealistic()) {
+        const grad = ctx.createRadialGradient(
+          LOGICAL_W * 0.35, LOGICAL_H * 0.22, 10,
+          LOGICAL_W * 0.5, LOGICAL_H * 0.6, LOGICAL_W * 0.85
+        );
+        grad.addColorStop(0, "#19385c");
+        grad.addColorStop(0.5, "#0d1f36");
+        grad.addColorStop(1, "#060d18");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        ctx.strokeStyle = "rgba(147, 219, 255, 0.09)";
+        ctx.lineWidth = 0.8;
+        for (let c = 0; c < 14; c++) {
+          const bx = ((c * 24 - (ox * 0.4) % 336) + 336) % 336 - 20;
+          const by = ((c * 17 - (oy * 0.4) % 238) + 238) % 238 - 10;
+          const rad = 7 + (c % 3) * 4 + Math.sin(frameTick * 0.05 + c) * 1.5;
+          ctx.beginPath();
+          ctx.arc(bx, by, rad, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        return;
+      }
+
+      if (isBlueprint()) {
+        ctx.fillStyle = "#07192d";
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        ctx.strokeStyle = "rgba(116, 185, 255, 0.14)";
+        ctx.lineWidth = 0.5;
+        for (let gx = -(ox % 8); gx <= LOGICAL_W; gx += 8) {
+          ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, LOGICAL_H); ctx.stroke();
+        }
+        for (let gy = -(oy % 8); gy <= LOGICAL_H; gy += 8) {
+          ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(LOGICAL_W, gy); ctx.stroke();
+        }
+        ctx.strokeStyle = "rgba(116, 185, 255, 0.28)";
+        ctx.lineWidth = 0.7;
+        for (let gx = -(ox % 32); gx <= LOGICAL_W; gx += 32) {
+          ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, LOGICAL_H); ctx.stroke();
+        }
+        for (let gy = -(oy % 32); gy <= LOGICAL_H; gy += 32) {
+          ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(LOGICAL_W, gy); ctx.stroke();
+        }
+        return;
+      }
+
+      if (isThermal()) {
+        const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        grad.addColorStop(0, "#1b0738");
+        grad.addColorStop(0.55, "#110526");
+        grad.addColorStop(1, "#070212");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        return;
+      }
+
+      if (isN64()) {
+        const grad = ctx.createLinearGradient(0, 0, LOGICAL_W * 0.35, LOGICAL_H);
+        grad.addColorStop(0, "#23468a");
+        grad.addColorStop(0.55, "#162d5e");
+        grad.addColorStop(1, "#0d1b3b");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        ctx.strokeStyle = "rgba(124, 212, 255, 0.14)";
+        ctx.lineWidth = 0.7;
+        for (let r = 0; r <= 17; r++) {
+          const sy = r * 8 - (oy % 8);
+          ctx.beginPath();
+          ctx.moveTo(0, sy);
+          ctx.lineTo(LOGICAL_W, sy);
+          ctx.stroke();
+        }
+        for (let c = 0; c <= 30; c++) {
+          const sx = c * 8 - (ox % 8);
+          ctx.beginPath();
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx, LOGICAL_H);
+          ctx.stroke();
+        }
+        return;
+      }
+
+      const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+      grad.addColorStop(0, "#10203c");
+      grad.addColorStop(0.55, "#152b4f");
+      grad.addColorStop(1, "#0d1b33");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+      ctx.lineWidth = 0.65;
+      for (let row = 0; row < 12; row++) {
+        const wyBase = row * 12 - (oy % 12);
+        const shift = Math.sin(frameTick * 0.04 + row * 0.9) * 6;
+        ctx.strokeStyle = row % 2 === 0 ? "rgba(144, 224, 239, 0.11)" : "rgba(76, 201, 240, 0.08)";
+        ctx.beginPath();
+        for (let sx = -12; sx <= LOGICAL_W + 12; sx += 16) {
+          const wxVal = sx + shift - (ox % 16);
+          const ry = wyBase + Math.sin((sx + ox) * 0.06 + frameTick * 0.05 + row) * 1.4;
+          if (sx === -12) ctx.moveTo(wxVal, ry);
+          else ctx.lineTo(wxVal, ry);
+        }
+        ctx.stroke();
+      }
+    }
+
+    function drawWorldTiles(ox, oy) {
+      const pal = getActivePalette();
+      const c0 = Math.max(0, Math.floor(ox / TILE));
+      const c1 = Math.min(COLS - 1, Math.floor((ox + LOGICAL_W) / TILE));
+      const r0 = Math.max(0, Math.floor(oy / TILE));
+      const r1 = Math.min(ROWS - 1, Math.floor((oy + LOGICAL_H) / TILE));
+
+      if (isCartoony()) {
+        ctx.fillStyle = "#8a968c";
+        for (let y = r0; y <= r1; y++) {
+          for (let x = c0; x <= c1; x++) {
+            if (map[y][x] === 1) {
+              const sx = x * TILE - ox;
+              const sy = y * TILE - oy;
+              ctx.fillRect(sx - 0.6, sy - 0.6, TILE + 1.2, TILE + 1.2);
+            }
+          }
+        }
+        ctx.fillStyle = "rgba(66, 77, 72, 0.24)";
+        for (let y = r0; y <= r1; y++) {
+          for (let x = c0; x <= c1; x++) {
+            if (map[y][x] === 1) {
+              const sx = x * TILE - ox;
+              const sy = y * TILE - oy;
+              const hasBot = y + 1 < ROWS && map[y + 1][x] === 1;
+              if (!hasBot) {
+                ctx.fillRect(sx - 0.4, sy + TILE - 2.2, TILE + 0.8, 2.5);
+              }
+            }
+          }
+        }
+        return;
+      }
+
+      for (let y = r0; y <= r1; y++) {
+        for (let x = c0; x <= c1; x++) {
+          if (map[y][x] === 1) {
+            const sx = x * TILE - ox;
+            const sy = y * TILE - oy;
+            if (isAtari()) {
+              ctx.fillStyle = pal[8];
+              ctx.fillRect(sx, sy, TILE, TILE);
+              ctx.fillStyle = "#a86c32";
+              ctx.fillRect(sx + 1, sy + 1, TILE - 2, 2);
+              ctx.strokeStyle = pal[0];
+              ctx.lineWidth = 0.8;
+              ctx.strokeRect(sx, sy, TILE, TILE);
+              continue;
+            }
+
+            if (isRealistic()) {
+              const isTopEdge = y === 0 || (map[y - 1] && map[y - 1][x] === 0);
+              const tGrad = ctx.createLinearGradient(sx, sy, sx, sy + TILE);
+              tGrad.addColorStop(0, isTopEdge ? "#78624d" : "#564334");
+              tGrad.addColorStop(1, "#2b1f17");
+              ctx.fillStyle = tGrad;
+              ctx.fillRect(sx, sy, TILE, TILE);
+
+              if (isTopEdge) {
+                ctx.fillStyle = "rgba(255, 240, 210, 0.34)";
+                ctx.fillRect(sx, sy, TILE, 1.1);
+              }
+              ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+              ctx.fillRect(sx, sy + TILE - 1.1, TILE, 1.1);
+              continue;
+            }
+
+            if (isBlueprint()) {
+              ctx.fillStyle = "rgba(116, 185, 255, 0.12)";
+              ctx.fillRect(sx, sy, TILE, TILE);
+              ctx.strokeStyle = "#74b9ff";
+              ctx.lineWidth = 0.7;
+              ctx.strokeRect(sx + 0.3, sy + 0.3, TILE - 0.6, TILE - 0.6);
+              continue;
+            }
+
+            if (isThermal()) {
+              ctx.fillStyle = "#240b42";
+              ctx.fillRect(sx, sy, TILE, TILE);
+              ctx.strokeStyle = "#5b21b6";
+              ctx.lineWidth = 0.6;
+              ctx.strokeRect(sx + 0.3, sy + 0.3, TILE - 0.6, TILE - 0.6);
+              continue;
+            }
+
+            if (isN64()) {
+              const bevel = 1.6;
+              ctx.fillStyle = "#3b2518";
+              ctx.fillRect(sx, sy, TILE, TILE);
+              ctx.fillStyle = "#8c5b38";
+              ctx.fillRect(sx + bevel, sy + bevel, TILE - bevel * 2, TILE - bevel * 2);
+
+              ctx.fillStyle = "#b87d4e";
+              ctx.beginPath();
+              ctx.moveTo(sx, sy);
+              ctx.lineTo(sx + TILE, sy);
+              ctx.lineTo(sx + TILE - bevel, sy + bevel);
+              ctx.lineTo(sx + bevel, sy + bevel);
+              ctx.lineTo(sx + bevel, sy + TILE - bevel);
+              ctx.lineTo(sx, sy + TILE);
+              ctx.closePath();
+              ctx.fill();
+
+              ctx.fillStyle = "#52331f";
+              ctx.beginPath();
+              ctx.moveTo(sx + TILE, sy);
+              ctx.lineTo(sx + TILE, sy + TILE);
+              ctx.lineTo(sx, sy + TILE);
+              ctx.lineTo(sx + bevel, sy + TILE - bevel);
+              ctx.lineTo(sx + TILE - bevel, sy + TILE - bevel);
+              ctx.lineTo(sx + TILE - bevel, sy + bevel);
+              ctx.closePath();
+              ctx.fill();
+              continue;
+            }
+
+            const seed = ((x * 73856093) ^ (y * 19349663)) & 255;
+
+            ctx.fillStyle = (seed % 3 === 0) ? "#664738" : (seed % 3 === 1 ? "#583c2f" : "#6e4d3d");
+            ctx.fillRect(sx, sy, TILE, TILE);
+
+            const halfY = sy + TILE * 0.5;
+            const seamX = sx + ((seed % 2 === 0) ? TILE * 0.55 : TILE * 0.4);
+            ctx.fillStyle = "rgba(255, 228, 196, 0.14)";
+            ctx.fillRect(sx + 0.8, sy + 0.8, TILE - 1.6, 1.1);
+            ctx.fillRect(sx + 0.8, halfY + 0.6, TILE - 1.6, 0.9);
+
+            ctx.strokeStyle = "rgba(18, 12, 10, 0.42)";
+            ctx.lineWidth = 0.65;
+            ctx.beginPath();
+            ctx.moveTo(sx, halfY);
+            ctx.lineTo(sx + TILE, halfY);
+            ctx.moveTo(seamX, sy);
+            ctx.lineTo(seamX, halfY);
+            ctx.moveTo(sx + TILE - seamX + sx, halfY);
+            ctx.lineTo(sx + TILE - seamX + sx, sy + TILE);
+            ctx.stroke();
+
+            ctx.strokeStyle = pal[15];
+            ctx.lineWidth = 0.65;
+            ctx.strokeRect(sx + 0.35, sy + 0.35, TILE - 0.7, TILE - 0.7);
+          }
+        }
+      }
+    }
+
+    function drawSuddenDeathZone(ox, oy) {
+      if (!isSuddenDeath()) return;
+      const pal = getActivePalette();
+      const b = getArenaBounds();
+      const x0 = b.minX - ox;
+      const y0 = b.minY - oy;
+      const x1 = b.maxX - ox;
+      const y1 = b.maxY - oy;
+
+      ctx.fillStyle = "rgba(216, 56, 48, 0.24)";
+      ctx.fillRect(0, 0, LOGICAL_W, Math.max(0, y0));
+      ctx.fillRect(0, y1, LOGICAL_W, Math.max(0, LOGICAL_H - y1));
+      ctx.fillRect(0, y0, Math.max(0, x0), Math.max(0, y1 - y0));
+      ctx.fillRect(x1, y0, Math.max(0, LOGICAL_W - x1), Math.max(0, y1 - y0));
+
+      ctx.save();
+      ctx.strokeStyle = (Math.floor(frameTick / 6) % 2 === 0) ? pal[2] : pal[4];
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(x0, y0, Math.max(4, x1 - x0), Math.max(4, y1 - y0));
+      ctx.restore();
+    }
+
+    function drawCtfFlags(ox, oy) {
+      if (!isCtf()) return;
+      const pal = getActivePalette();
+      for (let t = 1; t <= numTeams; t++) {
+        const f = flags[t];
+        if (!f) continue;
+        const col = getActiveTeamCol(t);
+        const hsx = f.hx - ox;
+        const hsy = f.hy - oy;
+        drawRing(hsx, hsy, CTF_OWN_FLAG_KEEPOUT_R, pal[15], 0.7);
+        drawRing(hsx, hsy, 7, col, 0.8);
+        ctx.fillStyle = col;
+        ctx.fillRect(hsx - 0.6, hsy - 0.6, 1.2, 1.2);
+
+        const fsx = f.x - ox;
+        const fsy = f.y - oy;
+        const wave = Math.sin(frameTick * 0.22 + t) * 1.5;
+
+        ctx.strokeStyle = pal[12];
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(fsx, fsy + 5);
+        ctx.lineTo(fsx, fsy - 5);
+        ctx.stroke();
+
+        ctx.fillStyle = col;
+        ctx.strokeStyle = pal[12];
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(fsx + 1, fsy - 5);
+        ctx.lineTo(fsx + 7, fsy - 3 + wave);
+        ctx.lineTo(fsx + 1, fsy - 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        if (f.carrier) drawRing(fsx, fsy - 6, 2, pal[12], 0.75);
+      }
+    }
+
+    function drawFxParts(ox, oy) {
+      for (let i = 0; i < fxParts.length; i++) {
+        const p = fxParts[i];
+        drawCircle(p.x - ox, p.y - oy, isAtari() ? 2.1 : 1.15, p.col);
+      }
+    }
+
+    function drawSpawnPreview(ox, oy) {
+      const pal = getActivePalette();
+      const perTeam = Math.max(1, Math.floor(totalParts / numTeams));
+      const spawns = getSpawnSlots();
+      for (let t = 1; t <= numTeams; t++) {
+        const sp = spawns[(t - 1) % spawns.length];
+        const col = getActiveTeamCol(t);
+        const x0 = mid(TILE + 2, sp.x, WORLD_W - TILE - 28);
+        const y0 = mid(TILE + 2, sp.y - 12, WORLD_H - TILE * 2 - 2);
+        const visCnt = Math.min(getTeamBlobCountForMode(t, perTeam, mid(1, divisions, 4)), 12);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 0.7;
+        ctx.strokeRect(x0 - 2 - ox, y0 - 2 - oy, 28, 3);
+        for (let i = 0; i < visCnt; i++) {
+          const px = x0 + ((i * 5) % 24) - ox;
+          const py = y0 - ((i * 3) % 8) - oy;
+          drawCircle(px, py, 3.1, pal[12]);
+          drawCircle(px, py, 2.0, col);
+        }
+        drawText(`t${t}`, x0 - ox, y0 - 11 - oy, col, 6);
+      }
+    }
+
+    function drawMergedCartoonyLayer(ox, oy) {
+      const pal = getActivePalette();
+      for (let t = 1; t <= numTeams; t++) {
+        const [tcx, tcy, tcnt] = getTeamCenter(t, isHumanTeam(t) ? pState[t - 1].squad : null);
+        if (tcnt > 0) {
+          const rsx = tcx - ox;
+          const rsy = tcy - oy;
+          const phase = (frameTick * 0.35 + t * 9) % 18;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, (1 - phase / 18) * 0.32);
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 0.7;
+          ctx.beginPath();
+          ctx.arc(rsx, rsy, 4 + phase, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      for (let t = 1; t <= numTeams; t++) {
+        const teamPts = parts.filter(function (p) { return p && p.team === t; });
+        if (!teamPts.length) continue;
+
+        fctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+        const baseCol = getActiveTeamCol(t);
+        const hFlashing = isHumanTeam(t) && isHumanClumpingHeld(t - 1) && !pState[t - 1].clumpSpent && pState[t - 1].clumpHold >= CLUMP_WARN_START && (Math.floor(frameTick / 2) % 2 === 0);
+
+        for (let i = 0; i < teamPts.length; i++) {
+          const p = teamPts[i];
+          const sx = p.x - ox;
+          const sy = p.y - oy;
+          let col = baseCol;
+          if ((p.walkback || 0) > 0) {
+            col = pal[15];
+          } else {
+            if (hFlashing) col = pal[12];
+            else if (isAiTeam(p.team)) {
+              const m = aiMice[p.team - 1];
+              if (m && m.clumping && !m.spent && m.hold >= CLUMP_WARN_START && (Math.floor(frameTick / 2) % 2 === 0)) {
+                col = pal[12];
+              }
+            }
+            if (p.cap > 0.45 && (Math.floor(frameTick / 2) % 2 === 0)) col = pal[12];
+          }
+
+          fctx.fillStyle = col;
+          fctx.beginPath();
+          fctx.arc(sx, sy, 5.2, 0, Math.PI * 2);
+          fctx.fill();
+        }
+
+        ctx.save();
+        ctx.globalAlpha = 0.78;
+        ctx.drawImage(fluidScratch, 0, 0, LOGICAL_W, LOGICAL_H);
+        ctx.restore();
+      }
+    }
+
+    function drawMergedThermalLayer(ox, oy) {
+      fctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (!p) continue;
+        const sx = p.x - ox;
+        const sy = p.y - oy;
+        const spd = Math.hypot(p.vx || 0, p.vy || 0);
+        const heat = Math.min(1, spd / 2.6 + (p.cap || 0) * 0.35);
+
+        const g = fctx.createRadialGradient(sx, sy, 0.8, sx, sy, 6.6);
+        if (heat > 0.55) {
+          g.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+          g.addColorStop(0.45, "rgba(255, 242, 0, 0.82)");
+          g.addColorStop(0.8, "rgba(255, 90, 20, 0.45)");
+          g.addColorStop(1, "rgba(180, 15, 80, 0)");
+        } else {
+          g.addColorStop(0, "rgba(255, 195, 20, 0.90)");
+          g.addColorStop(0.5, "rgba(255, 56, 56, 0.68)");
+          g.addColorStop(0.85, "rgba(125, 30, 150, 0.25)");
+          g.addColorStop(1, "rgba(60, 10, 110, 0)");
+        }
+        fctx.fillStyle = g;
+        fctx.beginPath();
+        fctx.arc(sx, sy, 6.6, 0, Math.PI * 2);
+        fctx.fill();
+      }
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.drawImage(fluidScratch, 0, 0, LOGICAL_W, LOGICAL_H);
+      ctx.restore();
+    }
+
+    function drawMergedBlueprintLayer(ox, oy) {
+      for (let t = 1; t <= numTeams; t++) {
+        const teamPts = parts.filter(function (p) { return p && p.team === t; });
+        if (!teamPts.length) continue;
+        const col = getActiveTeamCol(t);
+
+        fctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+        fctx.fillStyle = "#ffffff";
+        for (let i = 0; i < teamPts.length; i++) {
+          const p = teamPts[i];
+          fctx.beginPath();
+          fctx.arc(p.x - ox, p.y - oy, 4.9, 0, Math.PI * 2);
+          fctx.fill();
+        }
+
+        pctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+        pctx.strokeStyle = col;
+        pctx.lineWidth = 0.7;
+        const spacing = 4;
+        const startShift = -((ox + oy) % spacing);
+        pctx.beginPath();
+        for (let d = startShift - LOGICAL_H; d < LOGICAL_W + LOGICAL_H; d += spacing) {
+          pctx.moveTo(d, 0);
+          pctx.lineTo(d + LOGICAL_H, LOGICAL_H);
+        }
+        pctx.stroke();
+
+        pctx.globalCompositeOperation = "destination-in";
+        pctx.drawImage(fluidScratch, 0, 0);
+        pctx.globalCompositeOperation = "source-over";
+
+        ctx.save();
+        ctx.fillStyle = "#07192d";
+        ctx.beginPath();
+        for (let i = 0; i < teamPts.length; i++) {
+          const p = teamPts[i];
+          const sx = p.x - ox;
+          const sy = p.y - oy;
+          ctx.moveTo(sx + 4.3, sy);
+          ctx.arc(sx, sy, 4.3, 0, Math.PI * 2);
+        }
+        ctx.fill();
+
+        ctx.drawImage(patternScratch, 0, 0);
+
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        for (let i = 0; i < teamPts.length; i++) {
+          const p = teamPts[i];
+          const sx = p.x - ox;
+          const sy = p.y - oy;
+          ctx.moveTo(sx + 4.9, sy);
+          ctx.arc(sx, sy, 4.9, 0, Math.PI * 2);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawCartoonyBlobs(ox, oy, focusTeam = 1) {
+      const pal = getActivePalette();
+      const focusSq = isHumanTeam(focusTeam) ? pState[focusTeam - 1].squad : 1;
+
+      if (isCartoony()) {
+        drawMergedCartoonyLayer(ox, oy);
+        return;
+      }
+
+      if (isThermal()) {
+        drawMergedThermalLayer(ox, oy);
+        return;
+      }
+
+      if (isBlueprint()) {
+        drawMergedBlueprintLayer(ox, oy);
+        return;
+      }
+
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (!p) continue;
+        const sx = p.x - ox;
+        const sy = p.y - oy;
+        const wet = getWaterTouchFactor(p);
+
+        if (!isAtari() && (p.walkback || 0) <= 0 && wet > 0.25) {
+          const haloR = isRealistic() ? 6.5 + wet * 1.6 : 5.4 + wet * 1.4;
+          const halo = ctx.createRadialGradient(sx, sy, 1.2, sx, sy, haloR);
+          halo.addColorStop(0, isRealistic() ? `rgba(186, 230, 253, ${0.34 * wet})` : `rgba(144, 224, 239, ${0.26 * wet})`);
+          halo.addColorStop(1, "rgba(76, 201, 240, 0)");
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(sx, sy, haloR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        let outC = pal[12];
+        if ((p.hazard || 0) > 0 && (Math.floor(frameTick / 2) % 2 === 0)) outC = pal[2];
+        else if ((p.walkback || 0) > 0) outC = pal[0];
+        else if (p.team === focusTeam && hasMultipleDivisionsForTeam(focusTeam) && p.squad !== focusSq) outC = pal[15];
+        if (!isRealistic()) {
+          drawCircle(sx, sy, isAtari() ? 3.4 : 3.05, outC, isN64() ? outC : null, 0.7);
+        }
+      }
+
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (!p) continue;
+        const sx = p.x - ox;
+        const sy = p.y - oy;
+        const wet = getWaterTouchFactor(p);
+
+        let col = getActiveTeamCol(p.team);
+        if ((p.walkback || 0) > 0) {
+          col = pal[15];
+        } else {
+          if (isHumanTeam(p.team)) {
+            const ps = pState[p.team - 1];
+            const hFlash = isHumanClumpingHeld(p.team - 1) && !ps.clumpSpent && ps.clumpHold >= CLUMP_WARN_START && (Math.floor(frameTick / 2) % 2 === 0);
+            if (hFlash) col = pal[12];
+          } else if (isAiTeam(p.team)) {
+            const m = aiMice[p.team - 1];
+            if (m && m.clumping && !m.spent && m.hold >= CLUMP_WARN_START && (Math.floor(frameTick / 2) % 2 === 0)) {
+              col = pal[12];
+            }
+          }
+          if (p.cap > 0.45 && (Math.floor(frameTick / 2) % 2 === 0)) col = pal[12];
+        }
+
+        drawCircle(sx, sy, isRealistic() ? 2.65 : (isAtari() ? 2.4 : 2.0), col);
+
+        if (!isAtari() && !isRealistic() && (p.walkback || 0) <= 0 && wet > 0.3) {
+          const wetCol = getActiveWaterCol(p.team);
+          ctx.globalAlpha = Math.min(0.65, wet * 0.55);
+          drawCircle(sx - 0.35, sy - 0.35, 1.15, wetCol);
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    function drawHideAndSeekDarkness(ox, oy, focusTeam = 1) {
+      if (!isHideAndSeek() || mode === "edit") return;
+
+      fctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      fctx.fillStyle = "rgba(3, 5, 11, 0.94)";
+      fctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+      fctx.globalCompositeOperation = "destination-out";
+
+      const allyPts = [];
+      const enemyPts = [];
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (!p) continue;
+        if (p.team === focusTeam) allyPts.push(p);
+        else enemyPts.push(p);
+      }
+
+      for (let i = 0; i < allyPts.length; i++) {
+        const a = allyPts[i];
+        const sx = a.x - ox;
+        const sy = a.y - oy;
+        const g = fctx.createRadialGradient(sx, sy, 2, sx, sy, 28);
+        g.addColorStop(0, "rgba(0, 0, 0, 1)");
+        g.addColorStop(0.65, "rgba(0, 0, 0, 0.85)");
+        g.addColorStop(1, "rgba(0, 0, 0, 0)");
+        fctx.fillStyle = g;
+        fctx.beginPath();
+        fctx.arc(sx, sy, 28, 0, Math.PI * 2);
+        fctx.fill();
+      }
+
+      for (let j = 0; j < enemyPts.length; j++) {
+        const e = enemyPts[j];
+        let minD2 = 999999;
+        for (let i = 0; i < allyPts.length; i++) {
+          const a = allyPts[i];
+          const dx = e.x - a.x;
+          const dy = e.y - a.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < minD2) minD2 = d2;
+        }
+        if (minD2 <= 20 * 20) {
+          const sx = e.x - ox;
+          const sy = e.y - oy;
+          const g = fctx.createRadialGradient(sx, sy, 1, sx, sy, 11);
+          g.addColorStop(0, "rgba(0, 0, 0, 0.65)");
+          g.addColorStop(1, "rgba(0, 0, 0, 0)");
+          fctx.fillStyle = g;
+          fctx.beginPath();
+          fctx.arc(sx, sy, 11, 0, Math.PI * 2);
+          fctx.fill();
+        }
+      }
+
+      fctx.globalCompositeOperation = "source-over";
+      ctx.drawImage(fluidScratch, 0, 0, LOGICAL_W, LOGICAL_H);
+    }
+
+    function drawShaderPostPass() {
+      if (isRealistic()) {
+        const vig = ctx.createRadialGradient(
+          LOGICAL_W * 0.5, LOGICAL_H * 0.5, LOGICAL_W * 0.25,
+          LOGICAL_W * 0.5, LOGICAL_H * 0.5, LOGICAL_W * 0.75
+        );
+        vig.addColorStop(0, "rgba(255, 248, 230, 0.03)");
+        vig.addColorStop(0.75, "rgba(4, 9, 18, 0.14)");
+        vig.addColorStop(1, "rgba(2, 4, 10, 0.48)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+      } else if (isThermal()) {
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.fillStyle = "rgba(255, 80, 20, 0.08)";
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        ctx.restore();
+      } else if (isBlueprint()) {
+        ctx.strokeStyle = "rgba(116, 185, 255, 0.45)";
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(2, 10, LOGICAL_W - 4, LOGICAL_H - 12);
+      }
+    }
+
+    function drawEnemyMice(ox, oy) {
+      const pal = getActivePalette();
+      for (let t = 1; t <= numTeams; t++) {
+        if (!isAiTeam(t)) continue;
+        const m = aiMice[t - 1];
+        if (!m) continue;
+        const col = getActiveTeamCol(t);
+        const sx = m.x - ox;
+        const sy = m.y - oy;
+        drawRing(sx, sy, CURSOR_CONV_RAD, m.clumping ? pal[12] : col, 0.75);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(sx - 2, sy); ctx.lineTo(sx + 2, sy);
+        ctx.moveTo(sx, sy - 2); ctx.lineTo(sx, sy + 2);
+        ctx.stroke();
+
+        if (m.clumping && !m.spent) {
+          const [mxP, myP, ok] = getTeamClumpMediumPoint(t, m.x, m.y, null);
+          if (ok) drawRing(mxP - ox, myP - oy, 5, col, 0.75);
+        }
+        if (m.burst > 0) {
+          const r = 10 + (14 - m.burst) * 3.5;
+          drawRing(m.box - ox, m.boy - oy, r, (m.burst % 2 === 0) ? pal[12] : col, 0.85);
+        }
+      }
+    }
+
+    function drawStartCountdownOverlay() {
+      if (startCountdown <= 0) return;
+      const pal = getActivePalette();
+      const secs = Math.max(1, Math.ceil(startCountdown / 60));
+      const label = startCountdown > 20 ? String(secs) : "GO!";
+
+      ctx.fillStyle = "rgba(7, 11, 20, 0.52)";
+      ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+      drawText(label, LOGICAL_W * 0.5, LOGICAL_H * 0.42, pal[4], 14, "center");
+      drawText("GET READY", LOGICAL_W * 0.5, LOGICAL_H * 0.57, pal[12], 5.5, "center");
+    }
+
+    function drawElimBanners() {
+      const pal = getActivePalette();
+      for (let i = 0; i < elimBanners.length; i++) {
+        const b = elimBanners[i];
+        const wxOff = Math.sin(b.age * 0.14) * 3;
+        const bx = b.x + wxOff;
+        const by = b.y;
+        const bw = b.text.length * 5 + 6;
+        ctx.fillStyle = isCartoony() ? "rgba(27, 40, 56, 0.88)" : pal[0];
+        ctx.fillRect(bx - 3, by - 2, bw, 11);
+        if (!isCartoony()) {
+          ctx.strokeStyle = b.col;
+          ctx.lineWidth = 0.75;
+          ctx.strokeRect(bx - 2.7, by - 1.7, bw - 1.4, 10.4);
+        }
+        drawText(b.text, bx, by, b.col, 6);
+      }
+    }
+
+    function drawAtariScanlines() {
+      if (isAtari()) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
+        const step = LOGICAL_H / ATARI_GRID_H;
+        for (let y = 0; y < LOGICAL_H; y += step * 2) {
+          ctx.fillRect(0, y, LOGICAL_W, step * 0.45);
+        }
+      } else if (isN64()) {
+        ctx.fillStyle = "rgba(6, 10, 24, 0.11)";
+        for (let y = 0; y < LOGICAL_H; y += 2) {
+          ctx.fillRect(0, y, LOGICAL_W, 0.75);
+        }
+      }
+    }
+
+    function getGraphicsTag() {
+      if (isAtari()) return " [ATARI 2600]";
+      if (isCartoony()) return " [CARTOONY]";
+      if (isRealistic()) return " [RTX REALISTIC]";
+      if (isBlueprint()) return " [BLUEPRINT]";
+      if (isThermal()) return " [THERMAL]";
+      if (isN64()) return " [N64 3D]";
+      return "";
+    }
+
+    function drawSingleViewportScene(ox, oy, focusTeam, shx, shy, isEdit) {
+      const pal = getActivePalette();
+      drawDetailedWater(ox, oy);
+      drawSuddenDeathZone(ox, oy);
+
+      if (isEdit) {
+        drawSpawnPreview(ox, oy);
+        drawWorldTiles(ox, oy);
+        drawFxParts(ox, oy);
+        const ps0 = pState[0];
+        const tx = Math.floor(ps0.wx / TILE);
+        const ty = Math.floor(ps0.wy / TILE);
+        ctx.strokeStyle = pal[4];
+        ctx.lineWidth = 0.85;
+        ctx.strokeRect(tx * TILE - ox, ty * TILE - oy, TILE, TILE);
+      } else {
+        const hCount = getHumanCount();
+        for (let idx = 0; idx < hCount; idx++) {
+          const ps = pState[idx];
+          const clumpVis = isHumanClumpingHeld(idx) && !ps.clumpSpent;
+          if (clumpVis) {
+            drawRing(ps.wx - ox, ps.wy - oy, FALLOFF_RAD * 0.65, pal[12], 0.7);
+            const [mxP, myP, ok] = getTeamClumpMediumPoint(idx + 1, ps.wx, ps.wy, ps.squad);
+            if (ok) drawRing(mxP - ox, myP - oy, 6, pal[12], 0.75);
+          }
+          if (ps.clumpBurst > 0) {
+            const r = 10 + (14 - ps.clumpBurst) * 3.5;
+            drawRing(ps.burstOx - ox, ps.burstOy - oy, r, (ps.clumpBurst % 2 === 0) ? pal[12] : pal[4], 0.85);
+          }
+        }
+
+        drawCtfFlags(ox, oy);
+        drawEnemyMice(ox, oy);
+        drawCartoonyBlobs(ox, oy, focusTeam);
+        drawFxParts(ox, oy);
+        drawWorldTiles(ox, oy);
+        drawHideAndSeekDarkness(ox, oy, focusTeam);
+      }
+
+      if (isHumanTeam(focusTeam)) {
+        const psF = pState[focusTeam - 1];
+        const cScreenX = psF.wx - ox + shx;
+        const cScreenY = psF.wy - oy + shy;
+        ctx.strokeStyle = getActiveTeamCol(focusTeam);
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(cScreenX - 3, cScreenY); ctx.lineTo(cScreenX + 3, cScreenY);
+        ctx.moveTo(cScreenX, cScreenY - 3); ctx.lineTo(cScreenX, cScreenY + 3);
+        ctx.stroke();
+      }
+    }
+
+    function drawPlayOrEdit() {
+      const pal = getActivePalette();
+      const shx = shake > 0 ? (rnd(shake * 2) - shake) : 0;
+      const shy = shake > 0 ? (rnd(shake * 2) - shake) : 0;
+
+      if (mode === "edit") {
+        const ox = pState[0].camX + shx;
+        const oy = pState[0].camY + shy;
+        drawSingleViewportScene(ox, oy, 1, shx, shy, true);
+      } else if (playerMode === "4p") {
+        const halfW = LOGICAL_W * 0.5;
+        const halfH = LOGICAL_H * 0.5;
+        const quads = [
+          { x: 0, y: 0, w: halfW, h: halfH, pIdx: 0 },
+          { x: halfW, y: 0, w: halfW, h: halfH, pIdx: 1 },
+          { x: 0, y: halfH, w: halfW, h: halfH, pIdx: 2 },
+          { x: halfW, y: halfH, w: halfW, h: halfH, pIdx: 3 }
+        ];
+        for (let q = 0; q < quads.length; q++) {
+          const quad = quads[q];
+          const ps = pState[quad.pIdx];
+          const ox = mid(0, ps.wx - quad.w * 0.5, Math.max(0, WORLD_W - quad.w)) + shx;
+          const oy = mid(0, ps.wy - quad.h * 0.5, Math.max(0, WORLD_H - quad.h)) + shy;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(quad.x, quad.y, quad.w, quad.h);
+          ctx.clip();
+          ctx.translate(quad.x, quad.y);
+          ctx.scale(0.5, 0.5);
+          drawSingleViewportScene(ox, oy, quad.pIdx + 1, shx, shy, false);
+          ctx.restore();
+
+          ctx.strokeStyle = getActiveTeamCol(quad.pIdx + 1);
+          ctx.lineWidth = 0.7;
+          ctx.strokeRect(quad.x + 0.35, quad.y + 0.35, quad.w - 0.7, quad.h - 0.7);
+          drawText(`P${quad.pIdx + 1}`, quad.x + 3, quad.y + 11, getActiveTeamCol(quad.pIdx + 1), 4.8);
+        }
+      } else {
+        const ox = camX + shx;
+        const oy = camY + shy;
+        drawSingleViewportScene(ox, oy, 1, shx, shy, false);
+      }
+
+      drawShaderPostPass();
+      drawStartCountdownOverlay();
+      drawElimBanners();
+
+      ctx.fillStyle = isCartoony() ? "rgba(27, 40, 56, 0.75)" : pal[0];
+      ctx.fillRect(0, 0, LOGICAL_W, 9);
+      const tagGfx = getGraphicsTag();
+      const tiltPct = Math.round(pState[0].tiltX * 100);
+      if (mode === "edit") {
+        drawText(`LMB:WALL RMB:DEL SPACE:COUNTDOWN (${mapSize})${tagGfx}`, 4, 2, pal[4], 5.5);
+      } else if (winFreeze > 0) {
+        drawText("FINAL SERIES STANDING...", 4, 2, pal[4], 6);
+      } else if (isHideAndSeek()) {
+        const hsTag = hideSeekTimer > 0 ? `HIDE:${Math.ceil(hideSeekTimer / 60)}s` : "SEEKING";
+        drawText(`${hsTag} ${numTeams}T (0G) TILT:${tiltPct}%${tagGfx}`, 4, 2, pal[4], 5.5);
+      } else if (isCtf()) {
+        const rTxt = totalRounds > 0 ? `R${currentRound}/${totalRounds} ` : "";
+        const sc = [];
+        for (let t = 1; t <= numTeams; t++) sc.push(flags[t]?.score || 0);
+        drawText(`${rTxt}${numTeams}T ${mapSize}  ${sc.join("-")}${tagGfx}`, 4, 2, pal[4], 5.5);
+      } else if (playerMode !== "1p") {
+        drawText(`${playerMode.toUpperCase()} SPLIT ${numTeams}T ${mapSize}${tagGfx}`, 4, 2, pal[4], 5.5);
+      } else {
+        drawText(`TILT:${tiltPct}% Z:JUMP X:CLUMP SHF:DIV ${gamemode}${tagGfx}`, 4, 2, isCartoony() ? pal[12] : getActiveTeamCol(1), 5.5);
+      }
+
+      drawAtariScanlines();
+    }
+
+    function drawMenu() {
+      const pal = getActivePalette();
+      const shx = shake > 0 ? (rnd(shake * 2) - shake) : 0;
+      const shy = shake > 0 ? (rnd(shake * 2) - shake) : 0;
+
+      if (isCartoony()) {
+        const bg = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        bg.addColorStop(0, "#c7ebf5");
+        bg.addColorStop(1, "#d8eed2");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
+        ctx.fillRect(36 + shx, 24 + shy, 168, 88);
+      } else if (isBlueprint()) {
+        drawDetailedWater(frameTick * 0.25, 0);
+        ctx.fillStyle = "rgba(7, 25, 45, 0.86)";
+        ctx.fillRect(36 + shx, 24 + shy, 168, 88);
+        ctx.strokeStyle = "#74b9ff";
+        ctx.lineWidth = 0.85;
+        ctx.strokeRect(36 + shx, 24 + shy, 168, 88);
+      } else if (isThermal()) {
+        const bg = ctx.createLinearGradient(0, 0, LOGICAL_W, LOGICAL_H);
+        bg.addColorStop(0, "#240638");
+        bg.addColorStop(1, "#4a0c18");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        ctx.fillStyle = "rgba(18, 4, 26, 0.82)";
+        ctx.fillRect(36 + shx, 24 + shy, 168, 88);
+        ctx.strokeStyle = "#ff9f1a";
+        ctx.lineWidth = 0.85;
+        ctx.strokeRect(36 + shx, 24 + shy, 168, 88);
+      } else if (isRealistic()) {
+        const bg = ctx.createRadialGradient(LOGICAL_W * 0.5, LOGICAL_H * 0.3, 12, LOGICAL_W * 0.5, LOGICAL_H * 0.6, LOGICAL_W * 0.8);
+        bg.addColorStop(0, "#183659");
+        bg.addColorStop(1, "#050912");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        ctx.fillStyle = "rgba(9, 17, 31, 0.84)";
+        ctx.fillRect(36 + shx, 24 + shy, 168, 88);
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.45)";
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(36 + shx, 24 + shy, 168, 88);
+      } else {
+        ctx.fillStyle = pal[0];
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        ctx.fillStyle = pal[1];
+        ctx.fillRect(36 + shx, 24 + shy, 168, 88);
+        ctx.strokeStyle = pal[8];
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(36 + shx, 24 + shy, 168, 88);
+      }
+
+      const title = isAtari() ? "LIQUID WARS VCS" : (isN64() ? "LIQUID WARS 64" : (isRealistic() ? "LIQUID WARS RTX" : "LIQUID WARS"));
+      drawText(title, LOGICAL_W * 0.5 + shx, 38 + shy, isCartoony() ? "#1b2838" : getActiveTeamCol(1), 8, "center");
+      drawText(graphicsMode.toUpperCase() + " THEME", LOGICAL_W * 0.5 + shx, 49 + shy, isCartoony() ? "#4d5d6b" : pal[15], 4.8, "center");
+
+      const items = ["[ START GAME ]", "[ SETTINGS ]"];
+      for (let i = 0; i < items.length; i++) {
+        const y = 64 + i * 20;
+        const active = menuSel === i + 1;
+        if (active) {
+          ctx.fillStyle = isCartoony() ? getActiveTeamCol(1) : pal[8];
+          ctx.fillRect(56 + shx, y - 3 + shy, 128, 13);
+        }
+        drawText(`${active ? "> " : "  "}${items[i]}`, LOGICAL_W * 0.5 + shx, y + shy, active ? pal[12] : (isCartoony() ? "#4d5d6b" : pal[15]), 6, "center");
+      }
+
+      drawAtariScanlines();
+    }
+
+    function drawCylinderOptionSlot(txt, centerX, centerY, color, scaleY, alpha) {
+      ctx.save();
+      ctx.globalAlpha = isAtari() ? 1 : Math.max(0.14, Math.min(1, alpha));
+      ctx.translate(centerX, centerY);
+      ctx.scale(1, isAtari() ? 1 : Math.max(0.42, scaleY));
+      drawText(txt, 0, -2.5, color, 5.2, "left");
+      ctx.restore();
+    }
+
+    function drawSettings() {
+      const pal = getActivePalette();
+      if (isCartoony()) {
+        const bg = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        bg.addColorStop(0, "#c7ebf5");
+        bg.addColorStop(1, "#d8eed2");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.82)";
+        ctx.fillRect(8, 2, 224, 132);
+      } else {
+        ctx.fillStyle = pal[0];
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        ctx.fillStyle = isAtari() ? pal[1] : "#111d36";
+        ctx.fillRect(8, 2, 224, 132);
+        ctx.strokeStyle = isAtari() ? pal[8] : "#324975";
+        ctx.lineWidth = 0.85;
+        ctx.strokeRect(8, 2, 224, 132);
+      }
+
+      drawText("SETTINGS", LOGICAL_W * 0.5, 3.5, isCartoony() ? "#1b2838" : getActiveTeamCol(1), 5.6, "center");
+
+      const labels = [
+        "PLAYERS",
+        "TEAMS",
+        "MAP SIZE",
+        "DIVISIONS",
+        "BLOBS",
+        "MAP MODE",
+        "GAMEMODE",
+        "ROUNDS",
+        "PACE",
+        "AI DIFF",
+        "GRAPHICS",
+        "KEYBINDS",
+        "BACK"
+      ];
+
+      const rowPitch = 9.0;
+      const startY = 10.5;
+
+      for (let i = 1; i <= labels.length; i++) {
+        const isBack = i === labels.length;
+        const active = settingsSel === i;
+        const baseY = startY + (i - 1) * rowPitch;
+
+        if (isBack) {
+          if (active) {
+            ctx.fillStyle = isCartoony() ? getActiveTeamCol(1) : (isAtari() ? pal[8] : "#243b66");
+            ctx.fillRect(14, baseY - 1.0, 212, 7.6);
+          }
+          drawText(active ? "> [ BACK TO MENU ]" : "  [ BACK TO MENU ]", 18, baseY, active ? (isCartoony() ? pal[12] : pal[4]) : (isCartoony() ? "#4d5d6b" : pal[15]), 4.9);
+          continue;
+        }
+
+        const opts = getSettingOptions(i);
+        const curIdx = getSettingIndex(i);
+        const curTxt = opts[curIdx];
+
+        let extraVal = "";
+        if (i === 1 && playerMode === "4p") extraVal = " (split)";
+        else if (i === 3) extraVal = ` (${WORLD_W}x${WORLD_H})`;
+        else if (i === 5) extraVal = ` (~${Math.max(1, Math.floor(totalParts / numTeams))}/t)`;
+        else if (i === 8 && totalRounds === 0) extraVal = " (endless)";
+        else if (i === 12) extraVal = " [ENTER:EDIT]";
+
+        if (active) {
+          const drumTop = baseY - 2.6;
+          const drumH = 11.4;
+          const drumX = 94;
+          const drumW = 132;
+          const drumCenterY = drumTop + drumH * 0.5;
+
+          ctx.fillStyle = isCartoony() ? "#e5f5fa" : pal[0];
+          ctx.fillRect(12, drumTop, 216, drumH);
+          if (!isCartoony()) {
+            ctx.strokeStyle = getActiveTeamCol(1);
+            ctx.lineWidth = 0.75;
+            ctx.strokeRect(12, drumTop, 216, drumH);
+          }
+          drawText(`> ${labels[i - 1]}`, 16, drumCenterY - 2.5, isCartoony() ? "#1b2838" : pal[12], 4.9);
+
+          const prevTxt = opts[(curIdx - 1 + opts.length) % opts.length];
+          const nextTxt = opts[(curIdx + 1) % opts.length];
+          const spinShift = drumSpin * drumDir * 6.4;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(drumX, drumTop + 0.5, drumW, drumH - 1.0);
+          ctx.clip();
+
+          const cylGrad = ctx.createLinearGradient(0, drumTop, 0, drumTop + drumH);
+          if (isCartoony()) {
+            cylGrad.addColorStop(0, "#a8cad8");
+            cylGrad.addColorStop(0.25, "#dff3f9");
+            cylGrad.addColorStop(0.5, "#ffffff");
+            cylGrad.addColorStop(0.75, "#dff3f9");
+            cylGrad.addColorStop(1, "#a8cad8");
+          } else {
+            cylGrad.addColorStop(0, "#09101f");
+            cylGrad.addColorStop(0.28, "#18294d");
+            cylGrad.addColorStop(0.5, "#243b6b");
+            cylGrad.addColorStop(0.72, "#18294d");
+            cylGrad.addColorStop(1, "#09101f");
+          }
+          ctx.fillStyle = cylGrad;
+          ctx.fillRect(drumX, drumTop + 0.5, drumW, drumH - 1.0);
+
+          drawCylinderOptionSlot(prevTxt, drumX + 3, drumCenterY - 6.4 + spinShift, isCartoony() ? "#546878" : pal[15], 0.56, 0.45);
+          drawCylinderOptionSlot(nextTxt, drumX + 3, drumCenterY + 6.4 + spinShift, isCartoony() ? "#546878" : pal[15], 0.56, 0.45);
+
+          const centerScaleY = 1 - Math.abs(drumSpin) * 0.2;
+          drawCylinderOptionSlot(`${curTxt}${extraVal}`, drumX + 3, drumCenterY + spinShift * 0.35, isCartoony() ? "#126d9e" : pal[4], centerScaleY, 1.0);
+
+          ctx.fillStyle = isCartoony() ? "rgba(27, 40, 56, 0.16)" : "rgba(0, 0, 0, 0.34)";
+          ctx.fillRect(drumX, drumTop + 0.5, drumW, 1.8);
+          ctx.fillRect(drumX, drumTop + drumH - 2.3, drumW, 1.8);
+
+          ctx.strokeStyle = isCartoony() ? "rgba(18, 109, 158, 0.45)" : "rgba(144, 224, 239, 0.35)";
+          ctx.lineWidth = 0.6;
+          ctx.strokeRect(drumX + 0.3, drumTop + 0.8, drumW - 0.6, drumH - 1.6);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = isCartoony() ? "rgba(255,255,255,0.35)" : (i % 2 === 0 ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.08)");
+          ctx.fillRect(12, baseY - 0.9, 216, 7.2);
+          drawText(`  ${labels[i - 1]}`, 16, baseY, isCartoony() ? "#4d5d6b" : pal[15], 4.9);
+          drawText(`${curTxt}${extraVal}`, 97, baseY, isCartoony() ? "#1b2838" : (isAtari() ? pal[12] : "#c8d6ee"), 4.9);
+        }
+      }
+
+      drawText("UP/DN:ROW  L/R:DRUM  ENTER:REBIND", LOGICAL_W * 0.5, 128.5, isCartoony() ? "#4d5d6b" : pal[15], 4.5, "center");
+      drawAtariScanlines();
+    }
+
+    function drawRemapScreen() {
+      const pal = getActivePalette();
+      const shx = shake > 0 ? (rnd(shake * 2) - shake) : 0;
+      const shy = shake > 0 ? (rnd(shake * 2) - shake) : 0;
+
+      ctx.fillStyle = pal[0];
+      ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+      ctx.fillStyle = isAtari() ? pal[1] : "#111d36";
+      ctx.fillRect(12 + shx, 6 + shy, 216, 124);
+      ctx.strokeStyle = getActiveTeamCol(remapPlayerIdx + 1);
+      ctx.lineWidth = 0.85;
+      ctx.strokeRect(12 + shx, 6 + shy, 216, 124);
+
+      drawText(`P${remapPlayerIdx + 1} KEY / PAD BINDS`, LOGICAL_W * 0.5 + shx, 10 + shy, getActiveTeamCol(remapPlayerIdx + 1), 6, "center");
+
+      for (let r = 1; r <= 5; r++) {
+        const act = REBIND_ACTIONS[r - 1];
+        const y = 22 + (r - 1) * 12;
+        const active = remapRowSel === r;
+        const isListening = listeningBinding && listeningBinding.pIdx === remapPlayerIdx && listeningBinding.action === act;
+        if (active) {
+          ctx.fillStyle = isListening ? pal[2] : "#243b66";
+          ctx.fillRect(18 + shx, y - 1.5 + shy, 204, 9.5);
+        }
+        drawText(REBIND_LABELS[act], 22 + shx, y + shy, active ? pal[12] : pal[15], 5.0);
+        drawText(isListening ? "PRESS KEY/BTN..." : formatBindingShort(remapPlayerIdx, act), 116 + shx, y + shy, active ? pal[4] : "#c8d6ee", 5.0);
+      }
+
+      const resetY = 86;
+      const doneY = 100;
+      if (remapRowSel === 6) {
+        ctx.fillStyle = "#243b66";
+        ctx.fillRect(18 + shx, resetY - 1.5 + shy, 204, 9.5);
+      }
+      drawText(remapRowSel === 6 ? "> [ RESET P1-P4 DEFAULTS ]" : "  [ RESET P1-P4 DEFAULTS ]", 22 + shx, resetY + shy, remapRowSel === 6 ? pal[4] : pal[15], 5.0);
+
+      if (remapRowSel === 7) {
+        ctx.fillStyle = "#243b66";
+        ctx.fillRect(18 + shx, doneY - 1.5 + shy, 204, 9.5);
+      }
+      drawText(remapRowSel === 7 ? "> [ DONE ]" : "  [ DONE ]", 22 + shx, doneY + shy, remapRowSel === 7 ? pal[4] : pal[15], 5.0);
+
+      drawText("ENTER:BIND  ESC:BACK", LOGICAL_W * 0.5 + shx, 118 + shy, pal[15], 4.7, "center");
+      drawAtariScanlines();
+    }
+
+    function drawMiniwinScreen() {
+      const pal = getActivePalette();
+      drawPlayOrEdit();
+      const col = getActiveTeamCol(miniwinTeam);
+      const tLabel = TEAM_NAMES[miniwinTeam] || `t${miniwinTeam}`;
+      const msg = `${tLabel} took round ${currentRound}!`;
+      const sub = "next round starting...";
+      const bw = Math.max(msg.length, sub.length) * 5 + 16;
+      const bx = (LOGICAL_W - bw) * 0.5;
+      const by = (LOGICAL_H - 26) * 0.5;
+
+      ctx.fillStyle = isCartoony() ? "rgba(27, 40, 56, 0.9)" : pal[0];
+      ctx.fillRect(bx, by, bw, 26);
+      if (!isCartoony()) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(bx, by, bw, 26);
+      }
+      drawText(msg, LOGICAL_W * 0.5, by + 5, col, 6, "center");
+      drawText(sub, LOGICAL_W * 0.5, by + 15, isCartoony() ? "#d8eed2" : pal[15], 5, "center");
+      drawAtariScanlines();
+    }
+
+    function drawWinScreen() {
+      const pal = getActivePalette();
+      const shx = shake > 0 ? (rnd(shake * 2) - shake) : 0;
+      const shy = shake > 0 ? (rnd(shake * 2) - shake) : 0;
+      const bgCol = getActiveTeamCol(winTeam);
+      const tLabel = TEAM_NAMES[winTeam] || `t${winTeam}`;
+      const msg = `${tLabel} team won!`;
+
+      const gradH = LOGICAL_H * winGradProg;
+      const bands = [pal[0], pal[0], pal[8], pal[1]];
+      for (let i = 0; i < bands.length; i++) {
+        const bh = gradH / bands.length;
+        const by = i * bh;
+        const h = i === bands.length - 1 ? gradH - by : bh;
+        if (h > 0) {
+          ctx.fillStyle = bands[i];
+          ctx.fillRect(shx, by + shy, LOGICAL_W, h);
+        }
+      }
+
+      if (winGradProg >= 0.45) {
+        const reveal = Math.min(1, (winGradProg - 0.45) / 0.55);
+        const panelH = LOGICAL_H * reveal;
+        ctx.fillStyle = bgCol;
+        ctx.fillRect(shx, shy, LOGICAL_W, panelH);
+        if (!isCartoony()) {
+          ctx.strokeStyle = pal[0];
+          ctx.lineWidth = 0.85;
+          ctx.strokeRect(4 + shx, 4 + shy, LOGICAL_W - 8, Math.max(8, panelH - 8));
+        }
+
+        if (reveal > 0.35) {
+          const startX = (LOGICAL_W - msg.length * 5) * 0.5;
+          const baseY = LOGICAL_H * 0.44;
+          for (let idx = 0; idx < msg.length; idx++) {
+            const ch = msg[idx];
+            const waveY = Math.sin(frameTick * 0.18 + idx * 0.65) * 4;
+            const waveX = Math.cos(frameTick * 0.12 + idx * 0.45) * 1.5;
+            const flashPhase = Math.floor(frameTick * 0.25 + idx * 0.5) % 2;
+            const txtCol = flashPhase === 0 ? pal[4] : pal[12];
+            drawText(ch, startX + idx * 5 + waveX + shx, baseY + waveY + shy, txtCol, 7);
+          }
+          if (winGradProg >= 0.95) {
+            drawText("PRESS Z / C / CLICK FOR MENU", LOGICAL_W * 0.5 + shx, baseY + 20 + shy, pal[12], 5, "center");
+          }
+        }
+      }
+      drawElimBanners();
+      drawAtariScanlines();
+    }
+
+    function updateMouseCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+      const relY = (e.clientY - rect.top) / Math.max(1, rect.height);
+      mouseScrX = relX * LOGICAL_W;
+      mouseScrY = relY * LOGICAL_H;
+      hasMouseMove = true;
+    }
+
+    window.addEventListener("keydown", function (e) {
+      ensureAudioCtx();
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+        e.preventDefault();
+      }
+      if (!keysDown.has(e.code)) keysPressed.add(e.code);
+      keysDown.add(e.code);
+    });
+    window.addEventListener("keyup", function (e) {
+      keysDown.delete(e.code);
+    });
+    canvas.addEventListener("mousemove", updateMouseCoords);
+    canvas.addEventListener("mousedown", function (e) {
+      ensureAudioCtx();
+      updateMouseCoords(e);
+      if (e.button === 0) mLeft = true;
+      if (e.button === 2) mRight = true;
+    });
+    window.addEventListener("mouseup", function (e) {
+      if (e.button === 0) mLeft = false;
+      if (e.button === 2) mRight = false;
+    });
+    canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+    function snapshotGamepadButtons() {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : null;
+      if (!pads) return;
+      for (let pi = 0; pi < pads.length; pi++) {
+        const pad = pads[pi];
+        if (!pad || !pad.buttons) continue;
+        for (let bi = 0; bi < pad.buttons.length; bi++) {
+          pad.buttons[bi]._wasPressed = !!pad.buttons[bi].pressed;
+        }
+      }
+    }
+
+    applyWorldSize();
+    totalParts = getRecommendedTotalParts();
+    divisions = getDefaultDivisions();
+    roundsToWin = getRoundsToWin();
+    genLevel();
+    syncCanvasResolution();
+
+    let lastTime = performance.now();
+    let accumulator = 0;
+    const STEP = 1000 / 60;
+
+    function loop(now) {
+      syncCanvasResolution();
+      const dt = Math.min(100, now - lastTime);
+      lastTime = now;
+      accumulator += dt;
+
+      let steps = 0;
+      while (accumulator >= STEP && steps < 4) {
+        if (shake > 0) shake = Math.max(0, shake - 0.35);
+        if (mode === "menu") updateMenu();
+        else if (mode === "settings") updateSettings();
+        else if (mode === "remap") updateRemapScreen();
+        else if (mode === "edit") updateEditor();
+        else if (mode === "play") updatePlay();
+        else if (mode === "miniwin") updateMiniwin();
+        else if (mode === "win") updateWin();
+        snapshotGamepadButtons();
+        keysPressed.clear();
+        accumulator -= STEP;
+        steps += 1;
+      }
+
+      if (mode === "menu") drawMenu();
+      else if (mode === "settings") drawSettings();
+      else if (mode === "remap") drawRemapScreen();
+      else if (mode === "edit" || mode === "play") drawPlayOrEdit();
+      else if (mode === "miniwin") drawMiniwinScreen();
+      else if (mode === "win") drawWinScreen();
+
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
+```[cite: 1]
+
+### How to Verify
+1. Save the code above as `hydrowars latest.html` and open it in a browser.
+2. Start a match on **Large** or **Huge** map size with 224–320 blobs and watch FPS/frame time in browser DevTools (`F12`) during heavy clumping and combat—the spatial grid prevents full-array particle scans on every tick.
+
+<ElicitationsGroup message="Need another pass on performance? Choose what to target next:">
+  <Elicitation label="Optimize 4P split-screen" query="4P split-screen still feels slow on my device. Can you optimize drawPlayOrEdit for 4P?"/>
+  <Elicitation label="Cache realistic/thermal gradients" query="Can you pre-cache radial gradients in realistic and thermal modes so rendering is even faster?"/>
+  <Elicitation label="Use in Pillowfort" query="How can I describe these mechanics and performance goals in Pillowfort since it doesn't import HTML or JS files?"/>
+</ElicitationsGroup>
